@@ -328,6 +328,21 @@
     transition: all 0.15s;
   }
   .chip-btn:hover, .chip-btn:active, .chip-btn.on { background: var(--card); color: var(--text); border-color: var(--border); }
+  .attach-wrap { position: relative; display: inline-flex; }
+  .attach-menu {
+    display: none; position: absolute; bottom: 40px; left: 0; z-index: 60;
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 5px; min-width: 152px; box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+  }
+  .attach-menu.show { display: block; animation: popIn 0.14s ease; }
+  .attach-opt {
+    display: flex; align-items: center; gap: 10px; width: 100%;
+    padding: 10px 12px; border: none; background: transparent; color: var(--text);
+    font-size: 13px; font-weight: 500; border-radius: 8px; cursor: pointer; text-align: left;
+  }
+  .attach-opt:hover, .attach-opt:active { background: var(--card-hi); }
+  .attach-opt svg { flex-shrink: 0; color: var(--muted); }
+  @keyframes popIn { from { opacity: 0; transform: translateY(6px) scale(0.97); } to { opacity: 1; transform: none; } }
   .chip-sel {
     height: 28px; background: transparent; border: none; border-radius: 7px;
     padding: 0 4px; color: var(--muted); font-size: 12px;
