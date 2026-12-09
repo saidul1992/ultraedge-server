@@ -29,6 +29,7 @@ import subprocess
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -361,9 +362,14 @@ def verify_token(tok: str) -> bool:
 
 def resolve_path(path_str: str, allow_extra: bool = False) -> Path:
     raw = (path_str or "").strip()
+    if raw.startswith("~/"):
+        raw = str((Path.home() / raw[2:]).resolve())
     if allow_extra and raw.startswith("/"):
         target = Path(raw).resolve()
-        for root in [WORKSPACE_DIR] + ALLOWED_EXTRA_ROOTS:
+        roots = [WORKSPACE_DIR] + ALLOWED_EXTRA_ROOTS
+        if os.environ.get("MY_AGENT_MAC_APP") == "1":
+            roots.extend([Path.home().resolve(), Path("/Applications").resolve()])
+        for root in roots:
             if target == root or root in target.parents:
                 return target
         raise ValueError(f"Path outside allowed roots: {raw}")
@@ -593,10 +599,11 @@ def tool_run_python(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any
     code = str(args.get("code") or "")
     cwd = str(args.get("cwd") or "/root/delta-exchange-mcp").strip()
     env_tgt = str(args.get("env") or "auto").strip().lower()
+    t_sec = min(600, max(10, int(args.get("timeout") or 300)))
     if not code.strip():
         return {"error": "code is required"}
     if env_tgt != "local":
-        res = _vps_bridge_call("POST", "/bridge/python", {"code": code, "cwd": cwd, "timeout": 180}, timeout=190)
+        res = _vps_bridge_call("POST", "/bridge/python", {"code": code, "cwd": cwd, "timeout": min(300, t_sec)}, timeout=310)
         if res is not None:
             return res
     try:
@@ -606,11 +613,11 @@ def tool_run_python(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any
             cwd=local_cwd,
             capture_output=True,
             text=True,
-            timeout=120,
+            timeout=t_sec,
         )
         return {"exit_code": proc.returncode, "cwd": local_cwd, "stdout": (proc.stdout or "")[:14000], "stderr": (proc.stderr or "")[:4000]}
     except subprocess.TimeoutExpired:
-        return {"error": "Python execution timed out (120s limit)."}
+        return {"error": f"Python execution timed out ({t_sec}s limit)."}
     except Exception as exc:
         return {"error": str(exc)}
 
@@ -619,13 +626,14 @@ def tool_run_command(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, An
     cmd = str(args.get("command") or "").strip()
     cwd = str(args.get("cwd") or "/root/delta-exchange-mcp").strip()
     target = str(args.get("target") or "vps").strip().lower()
+    t_sec = min(600, max(10, int(args.get("timeout") or 300)))
     if not cmd:
         return {"error": "command is required"}
     for pat in DANGEROUS_SHELL_PATTERNS:
         if re.search(pat, cmd, re.IGNORECASE):
             return {"error": "Blocked destructive OS command for safety."}
     if target != "mac":
-        res = _vps_bridge_call("POST", "/bridge/cmd", {"command": cmd, "cwd": cwd, "timeout": 180}, timeout=190)
+        res = _vps_bridge_call("POST", "/bridge/cmd", {"command": cmd, "cwd": cwd, "timeout": min(300, t_sec)}, timeout=310)
         if res is not None:
             return res
     try:
@@ -636,11 +644,11 @@ def tool_run_command(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, An
             cwd=local_cwd,
             capture_output=True,
             text=True,
-            timeout=120,
+            timeout=t_sec,
         )
         return {"exit_code": proc.returncode, "cwd": local_cwd, "stdout": (proc.stdout or "")[:14000], "stderr": (proc.stderr or "")[:4000]}
     except subprocess.TimeoutExpired:
-        return {"error": "Command timed out (120s limit)."}
+        return {"error": f"Command timed out ({t_sec}s limit)."}
     except Exception as exc:
         return {"error": str(exc)}
 
@@ -1240,14 +1248,357 @@ def tool_mac_exec(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any]:
     cmd = str(args.get("command") or "").strip()
     if not cmd:
         return {"error": "command is required"}
+    t_sec = min(600, max(10, int(args.get("timeout") or 300)))
     for pat in DANGEROUS_SHELL_PATTERNS:
         if re.search(pat, cmd, re.IGNORECASE):
             return {"error": "Blocked destructive OS command for safety."}
     try:
-        p = subprocess.run(cmd, shell=True, cwd=str(Path.home()), capture_output=True, text=True, timeout=60)
-        return {"exit_code": p.returncode, "stdout": (p.stdout or "")[:12000], "stderr": (p.stderr or "")[:4000]}
+        p = subprocess.run(cmd, shell=True, cwd=str(Path.home()), capture_output=True, text=True, timeout=t_sec)
+        return {"exit_code": p.returncode, "stdout": (p.stdout or "")[:14000], "stderr": (p.stderr or "")[:4000]}
+    except subprocess.TimeoutExpired:
+        return {"error": f"Mac command timed out ({t_sec}s limit)."}
     except Exception as exc:
         return {"error": str(exc)}
+
+
+def _find_mac_gui_helper() -> str:
+    for cand in (
+        os.environ.get("MY_AGENT_MAC_GUI_HELPER", ""),
+        "/Applications/UltraEdge AI.app/Contents/MacOS/mac_gui_helper",
+        "/Users/apple/.gemini/antigravity/scratch/ultraedge/mac_app/mac_gui_helper",
+    ):
+        if cand and Path(cand).is_file():
+            return cand
+    return ""
+
+
+def _capture_mac_screen_b64() -> tuple[dict[str, Any], str]:
+    helper = _find_mac_gui_helper()
+    info: dict[str, Any] = {"ok": True}
+    target_w = 1440
+    if helper:
+        try:
+            r = subprocess.run([helper, "windows"], capture_output=True, text=True, timeout=8)
+            if r.returncode == 0 and r.stdout.strip():
+                info = json.loads(r.stdout.strip())
+                target_w = int(((info.get("screen") or {}).get("width")) or 1440)
+        except Exception:
+            pass
+    tmp_p = Path(f"/tmp/ultraedge_cap_{uuid.uuid4().hex[:10]}.jpg")
+    try:
+        cap = subprocess.run(["screencapture", "-x", "-t", "jpg", str(tmp_p)], capture_output=True, text=True, timeout=10)
+        if cap.returncode != 0 or not tmp_p.is_file():
+            return {"error": f"screencapture failed ({cap.stderr.strip()}) — check macOS Screen Recording permission."}, ""
+        subprocess.run(
+            ["sips", "--resampleWidth", str(target_w), "--setProperty", "formatOptions", "72", str(tmp_p)],
+            capture_output=True, text=True, timeout=10,
+        )
+        raw = tmp_p.read_bytes()
+        b64 = base64.b64encode(raw).decode("ascii")
+        info["captured_bytes"] = len(raw)
+        info["logical_width"] = target_w
+        return info, b64
+    finally:
+        try:
+            if tmp_p.exists():
+                tmp_p.unlink()
+        except Exception:
+            pass
+
+
+def tool_mac_gui(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any]:
+    """See & control Mac desktop GUI: screenshot (vision 1:1 coords), windows, click, double_click, right_click, move, scroll, type, hotkey, focus_app, applescript."""
+    if os.environ.get("MY_AGENT_MAC_APP") != "1":
+        return {"error": "mac_gui is available only inside UltraEdge AI Mac Desktop App."}
+    action = str(args.get("action") or "screenshot").strip().lower()
+    if action == "screenshot":
+        info, b64 = _capture_mac_screen_b64()
+        if not b64:
+            return info
+        return {
+            "ok": True,
+            "action": "screenshot",
+            "screen": info.get("screen"),
+            "windows": (info.get("windows") or [])[:15],
+            "note": "Screen captured visually; mouse click (x, y) coordinates match logical screen dimensions 1:1.",
+            "_vision_b64": b64,
+            "_vision_mime": "image/jpeg",
+        }
+    if action == "applescript":
+        script = str(args.get("script") or args.get("text") or "").strip()
+        if not script:
+            return {"error": "script required for applescript"}
+        p = subprocess.run(["osascript", "-"], input=script, capture_output=True, text=True, timeout=20)
+        return {"exit_code": p.returncode, "stdout": (p.stdout or "")[:8000], "stderr": (p.stderr or "")[:2000]}
+
+    helper = _find_mac_gui_helper()
+    if not helper:
+        return {"error": "mac_gui_helper binary missing."}
+
+    if action == "windows":
+        r = subprocess.run([helper, "windows"], capture_output=True, text=True, timeout=8)
+    elif action in ("click", "double_click", "right_click", "move"):
+        x = str(int(float(args.get("x") or 0)))
+        y = str(int(float(args.get("y") or 0)))
+        r = subprocess.run([helper, action, x, y], capture_output=True, text=True, timeout=8)
+    elif action == "scroll":
+        dy = str(int(args.get("dy") if args.get("dy") is not None else -5))
+        dx = str(int(args.get("dx") or 0))
+        r = subprocess.run([helper, "scroll", dy, dx], capture_output=True, text=True, timeout=8)
+    elif action == "type":
+        txt = str(args.get("text") or "")
+        r = subprocess.run([helper, "type", txt], capture_output=True, text=True, timeout=15)
+    elif action == "hotkey":
+        combo = str(args.get("keys") or args.get("text") or "").strip()
+        if not combo:
+            return {"error": "keys required (e.g. 'cmd+c', 'cmd+l', 'return')"}
+        r = subprocess.run([helper, "hotkey", combo], capture_output=True, text=True, timeout=8)
+    elif action == "focus_app":
+        app_name = str(args.get("app") or args.get("text") or "").strip()
+        if not app_name:
+            return {"error": "app name required"}
+        r = subprocess.run([helper, "focus", app_name], capture_output=True, text=True, timeout=10)
+    else:
+        return {"error": "action must be screenshot, windows, click, double_click, right_click, move, scroll, type, hotkey, focus_app, or applescript"}
+
+    try:
+        return json.loads((r.stdout or "").strip() or "{}")
+    except Exception:
+        return {"exit_code": r.returncode, "stdout": r.stdout, "stderr": r.stderr}
+
+
+def _chrome_applescript(script: str, argv: list[str] | None = None, timeout: int = 12) -> tuple[int, str, str]:
+    cmd = ["osascript", "-e", script]
+    if argv:
+        cmd.append("--")
+        cmd.extend(argv)
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    return p.returncode, (p.stdout or "").strip(), (p.stderr or "").strip()
+
+
+def tool_mac_browser(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any]:
+    """Control real logged-in Google Chrome on Mac: open URL, list/switch tabs, read DOM text/links/buttons, click_text, fill_input, run_js (with visual screenshot fallback)."""
+    if os.environ.get("MY_AGENT_MAC_APP") != "1":
+        return {"error": "mac_browser is available only inside UltraEdge AI Mac Desktop App."}
+    action = str(args.get("action") or "read_page").strip().lower()
+
+    if action == "open":
+        url = str(args.get("url") or "").strip()
+        if not url:
+            return {"error": "url is required"}
+        if not url.startswith(("http://", "https://")):
+            url = "https://" + url
+        sc = '''on run argv
+  set u to item 1 of argv
+  tell application "Google Chrome"
+    activate
+    if (count of windows) = 0 then make new window
+    make new tab at end of tabs of front window with properties {URL:u}
+    delay 1.5
+    return (title of active tab of front window) & " || " & (URL of active tab of front window)
+  end tell
+end run'''
+        rc, out, err = _chrome_applescript(sc, [url], timeout=20)
+        return {"ok": rc == 0, "action": "open", "tab": out, "stderr": err}
+
+    if action == "list_tabs":
+        sc = '''tell application "Google Chrome"
+  if not running then return "CHROME_NOT_RUNNING"
+  set out to ""
+  repeat with wi from 1 to count of windows
+    repeat with ti from 1 to count of tabs of window wi
+      set t to tab ti of window wi
+      set out to out & wi & ":" & ti & " | " & (title of t) & " | " & (URL of t) & linefeed
+    end repeat
+  end repeat
+  return out
+end tell'''
+        rc, out, err = _chrome_applescript(sc, timeout=10)
+        return {"ok": rc == 0, "tabs": out.splitlines()[:50], "stderr": err}
+
+    if action == "switch_tab":
+        q = str(args.get("query") or args.get("url") or "").strip()
+        sc = '''on run argv
+  set q to item 1 of argv
+  tell application "Google Chrome"
+    activate
+    repeat with wi from 1 to count of windows
+      repeat with ti from 1 to count of tabs of window wi
+        set t to tab ti of window wi
+        if ((title of t) contains q) or ((URL of t) contains q) then
+          set active tab index of window wi to ti
+          set index of window wi to 1
+          return (title of t) & " || " & (URL of t)
+        end if
+      end repeat
+    end repeat
+  end tell
+  return "NOT_FOUND"
+end run'''
+        rc, out, err = _chrome_applescript(sc, [q], timeout=10)
+        return {"ok": rc == 0 and out != "NOT_FOUND", "tab": out, "stderr": err}
+
+    if action in ("read_page", "run_js", "click_text", "fill_input"):
+        if action == "read_page":
+            js = """(function(){
+  const links = Array.from(document.querySelectorAll('a,button,[role=button]')).slice(0,45)
+    .map(el => (el.innerText || el.getAttribute('aria-label') || '').trim().slice(0,60))
+    .filter(Boolean);
+  const inputs = Array.from(document.querySelectorAll('input,textarea,select')).slice(0,20)
+    .map(el => ({tag:el.tagName, type:el.type||'', id:el.id||'', name:el.name||'', placeholder:el.placeholder||''}));
+  return JSON.stringify({title:document.title, url:location.href, text:(document.body.innerText||'').slice(0,8000), clickables:links, inputs:inputs});
+})()"""
+        elif action == "click_text":
+            tgt = json.dumps(str(args.get("text") or "").strip().lower())
+            js = f"""(function(){{
+  const tgt = {tgt};
+  const els = Array.from(document.querySelectorAll('a,button,[role=button],input[type=submit],input[type=button],[onclick]'));
+  const hit = els.find(el => ((el.innerText||el.value||el.getAttribute('aria-label')||'').trim().toLowerCase().includes(tgt)));
+  if(!hit) return JSON.stringify({{ok:false, error:'Element not found: '+tgt}});
+  hit.scrollIntoView({{block:'center'}});
+  hit.click();
+  return JSON.stringify({{ok:true, clicked:(hit.innerText||hit.value||'').trim().slice(0,80)}});
+}})()"""
+        elif action == "fill_input":
+            sel = json.dumps(str(args.get("selector") or "").strip())
+            val = json.dumps(str(args.get("value") or ""))
+            js = f"""(function(){{
+  const sel = {sel}, val = {val};
+  let el = null;
+  try {{ el = document.querySelector(sel); }} catch(e) {{}}
+  if(!el) {{
+    const s = sel.toLowerCase();
+    el = Array.from(document.querySelectorAll('input,textarea')).find(x =>
+      (x.placeholder||'').toLowerCase().includes(s) || (x.name||'').toLowerCase().includes(s) || (x.getAttribute('aria-label')||'').toLowerCase().includes(s));
+  }}
+  if(!el) return JSON.stringify({{ok:false, error:'Input not found: '+sel}});
+  el.focus(); el.value = val;
+  el.dispatchEvent(new Event('input', {{bubbles:true}}));
+  el.dispatchEvent(new Event('change', {{bubbles:true}}));
+  return JSON.stringify({{ok:true, filled:sel}});
+}})()"""
+        else:
+            js = str(args.get("script") or "").strip()
+            if not js:
+                return {"error": "script required for run_js"}
+
+        sc = '''on run argv
+  set jsCode to item 1 of argv
+  tell application "Google Chrome"
+    activate
+    if (count of windows) = 0 then return "NO_CHROME_WINDOW"
+    return execute active tab of front window javascript jsCode
+  end tell
+end run'''
+        rc, out, err = _chrome_applescript(sc, [js], timeout=15)
+        if rc == 0 and out != "NO_CHROME_WINDOW":
+            try:
+                return {"ok": True, "action": action, "data": json.loads(out)}
+            except Exception:
+                return {"ok": True, "action": action, "output": out[:8000]}
+        # Fallback cleanly with visual screenshot if Chrome Apple Events JS isn't toggled
+        info, b64 = _capture_mac_screen_b64()
+        res: dict[str, Any] = {
+            "ok": False,
+            "action": action,
+            "error": err or out or "Chrome AppleScript JS unavailable",
+            "tip": "Chrome -> View -> Developer -> Allow JavaScript from Apple Events enable kar do for instant DOM clicks, ya attached screenshot dekh kar mac_gui click/type use karo!",
+        }
+        if b64:
+            res["_vision_b64"] = b64
+            res["_vision_mime"] = "image/jpeg"
+        return res
+
+    return {"error": "action must be open, list_tabs, switch_tab, read_page, click_text, fill_input, or run_js"}
+
+
+def _run_single_subagent(role: str, prompt: str, model: str, parent_emit: Any, emit_lock: Any) -> dict[str, Any]:
+    sub_contents: list[dict[str, Any]] = [{
+        "role": "user",
+        "parts": [{"text": f"You are a focused specialist subagent with role **{role}**.\nComplete this task thoroughly using tools and return a concise, verified report with exact numbers/paths/results:\n\n{prompt}"}],
+    }]
+    steps_done = 0
+    final_txt = ""
+    used_model = model
+    try:
+        for i in range(10):
+            if parent_emit and emit_lock:
+                with emit_lock:
+                    parent_emit("status", {"message": f"Team [{role}] step {i + 1}..."})
+            parts, used_model = call_gemini_stream(
+                model,
+                sub_contents,
+                "fast",
+                emit=None,
+                t_start=time.time(),
+                exclude_tools={"spawn_subagents", "ask_question"},
+            )
+            sub_contents.append({"role": "model", "parts": parts})
+            fn_calls = [p["functionCall"] for p in parts if "functionCall" in p]
+            txt_chunks = [p["text"] for p in parts if "text" in p and not p.get("thought")]
+            if not fn_calls:
+                final_txt = "".join(txt_chunks).strip() or "(Done)"
+                break
+            fn_resps: list[dict[str, Any]] = []
+            vision_items: list[tuple[str, str]] = []
+            for fc in fn_calls:
+                steps_done += 1
+                fname = str(fc.get("name") or "")
+                fargs = fc.get("args") or {}
+                fn = TOOL_REGISTRY.get(fname)
+                res = fn(fargs, {}) if (fn and fname not in ("spawn_subagents", "ask_question")) else {"error": f"Unavailable tool in subagent: {fname}"}
+                if isinstance(res, dict) and res.get("_vision_b64"):
+                    vision_items.append((str(res.pop("_vision_b64")), str(res.pop("_vision_mime", "image/jpeg"))))
+                res.pop("raw", None)
+                fn_resps.append({
+                    **({"id": fc["id"]} if fc.get("id") else {}),
+                    "name": fname,
+                    "response": {"result": res},
+                })
+            sub_contents.append({"role": "user", "parts": fn_resps})
+            for vb64, vmime in vision_items[:1]:
+                sub_contents.append({
+                    "role": "user",
+                    "parts": [{"inlineData": {"mimeType": vmime, "data": vb64}}, {"text": "Captured screen for visual inspection."}],
+                })
+            sub_contents = _compact_contents(sub_contents, max_chars=26000)
+        else:
+            last_text = "".join(txt_chunks).strip() if 'txt_chunks' in locals() else ""
+            last_tool = json.dumps(fn_resps)[:1800] if 'fn_resps' in locals() else ""
+            final_txt = last_text or (f"Completed {steps_done} steps. Last tool output: {last_tool}" if last_tool else "Subagent completed step limit.")
+        return {"role": role, "status": "done", "model": used_model, "tool_calls": steps_done, "summary": final_txt[:6000]}
+    except Exception as exc:
+        return {"role": role, "status": "error", "error": str(exc)[:300]}
+
+
+def tool_spawn_subagents(args: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
+    """Run up to 4 parallel specialist AI subagents simultaneously (/teamwork /swarm) across VPS, Mac, research, and code review."""
+    raw_tasks = args.get("tasks") or []
+    if not isinstance(raw_tasks, list) or not raw_tasks:
+        return {"error": "tasks array required: [{role, prompt, model?}, ...]"}
+    tasks = raw_tasks[:4]
+    def_model = str(ctx.get("model") or DEFAULT_MODEL)
+    parent_emit = ctx.get("emit")
+    emit_lock = ctx.get("emit_lock")
+    results: list[dict[str, Any]] = []
+    with ThreadPoolExecutor(max_workers=min(4, len(tasks))) as pool:
+        futs = {
+            pool.submit(
+                _run_single_subagent,
+                str(t.get("role") or f"Worker-{idx+1}")[:40],
+                str(t.get("prompt") or "").strip(),
+                str(t.get("model") or def_model),
+                parent_emit,
+                emit_lock,
+            ): idx
+            for idx, t in enumerate(tasks) if str(t.get("prompt") or "").strip()
+        }
+        ordered: dict[int, dict[str, Any]] = {}
+        for fut in as_completed(futs):
+            idx = futs[fut]
+            ordered[idx] = fut.result()
+        results = [ordered[i] for i in sorted(ordered)]
+    return {"ok": True, "workers": len(results), "results": results}
 
 
 TOOL_REGISTRY = {
@@ -1268,6 +1619,9 @@ TOOL_REGISTRY = {
     "full_trading_overview": tool_delta_live_overview,
     "android_adb": tool_android_adb,
     "mac_exec": tool_mac_exec,
+    "mac_gui": tool_mac_gui,
+    "mac_browser": tool_mac_browser,
+    "spawn_subagents": tool_spawn_subagents,
     "build_android_apk": tool_build_android_apk,
     "check_apk_build": tool_check_apk_build,
     "generate_image": tool_generate_image,
@@ -1280,14 +1634,14 @@ TOOL_REGISTRY = {
 }
 
 TOOL_DECLARATIONS = [
-    {"name": "list_files", "description": "List files/folders in workspace or VPS (/root/delta-exchange-mcp, /root/delta-account-2, /root/fyers-trading-mcp, /root/my-agent).", "parameters": {"type": "OBJECT", "properties": {"path": {"type": "STRING"}}}},
-    {"name": "read_file", "description": "Read any bot, research, or workspace file with line numbers (supports /root/fyers-trading-mcp/..., /root/delta-exchange-mcp/..., /root/delta-account-2/..., /root/my-agent/...).", "parameters": {"type": "OBJECT", "properties": {"path": {"type": "STRING"}, "start_line": {"type": "INTEGER"}, "end_line": {"type": "INTEGER"}}, "required": ["path"]}},
-    {"name": "write_file", "description": "Create or overwrite a strategy/bot/research file on VPS or workspace (returns unified diff).", "parameters": {"type": "OBJECT", "properties": {"path": {"type": "STRING"}, "content": {"type": "STRING"}}, "required": ["path", "content"]}},
-    {"name": "edit_file", "description": "Exact find & replace edit on a VPS bot or workspace file (returns unified diff).", "parameters": {"type": "OBJECT", "properties": {"path": {"type": "STRING"}, "target": {"type": "STRING"}, "replacement": {"type": "STRING"}}, "required": ["path", "target", "replacement"]}},
+    {"name": "list_files", "description": "List files/folders in workspace, VPS (/root/...), or entire Mac (/Users/apple/..., /Applications) in Mac App mode.", "parameters": {"type": "OBJECT", "properties": {"path": {"type": "STRING"}}}},
+    {"name": "read_file", "description": "Read any VPS, workspace, or Mac file (/Users/apple/..., ~/..., /root/...) with line numbers.", "parameters": {"type": "OBJECT", "properties": {"path": {"type": "STRING"}, "start_line": {"type": "INTEGER"}, "end_line": {"type": "INTEGER"}}, "required": ["path"]}},
+    {"name": "write_file", "description": "Create or overwrite a file on VPS, workspace, or Mac (returns unified diff).", "parameters": {"type": "OBJECT", "properties": {"path": {"type": "STRING"}, "content": {"type": "STRING"}}, "required": ["path", "content"]}},
+    {"name": "edit_file", "description": "Exact find & replace edit on a VPS, workspace, or Mac file (returns unified diff).", "parameters": {"type": "OBJECT", "properties": {"path": {"type": "STRING"}, "target": {"type": "STRING"}, "replacement": {"type": "STRING"}}, "required": ["path", "target", "replacement"]}},
     {"name": "delete_file", "description": "Delete a file in workspace.", "parameters": {"type": "OBJECT", "properties": {"path": {"type": "STRING"}}, "required": ["path"]}},
-    {"name": "grep_search", "description": "Search regex/text pattern across VPS bot/lab repos or workspace.", "parameters": {"type": "OBJECT", "properties": {"pattern": {"type": "STRING"}, "path": {"type": "STRING"}}, "required": ["pattern"]}},
-    {"name": "run_python", "description": "Execute Python 3 directly on the Cloud Trading VPS (next to all 380-day Delta & Fyers data_cache files, 180s timeout!) or locally if env='local'.", "parameters": {"type": "OBJECT", "properties": {"code": {"type": "STRING"}, "cwd": {"type": "STRING"}, "env": {"type": "STRING"}}, "required": ["code"]}},
-    {"name": "run_command", "description": "Run a shell/Linux command LIVE on the Cloud Trading VPS (`180s` timeout: backtests, systemctl, journalctl, py_compile, deploy) or target='mac' inside Mac App.", "parameters": {"type": "OBJECT", "properties": {"command": {"type": "STRING"}, "cwd": {"type": "STRING"}, "target": {"type": "STRING"}}, "required": ["command"]}},
+    {"name": "grep_search", "description": "Search regex/text pattern across VPS, workspace, or Mac folders.", "parameters": {"type": "OBJECT", "properties": {"pattern": {"type": "STRING"}, "path": {"type": "STRING"}}, "required": ["pattern"]}},
+    {"name": "run_python", "description": "Execute Python 3 directly on the Cloud Trading VPS (next to all 380-day Delta & Fyers data_cache files, 300s timeout!) or locally if env='local' (up to 600s).", "parameters": {"type": "OBJECT", "properties": {"code": {"type": "STRING"}, "cwd": {"type": "STRING"}, "env": {"type": "STRING"}, "timeout": {"type": "INTEGER"}}, "required": ["code"]}},
+    {"name": "run_command", "description": "Run a shell/Linux command LIVE on Cloud Trading VPS (300s timeout) or target='mac' locally (up to 600s).", "parameters": {"type": "OBJECT", "properties": {"command": {"type": "STRING"}, "cwd": {"type": "STRING"}, "target": {"type": "STRING"}, "timeout": {"type": "INTEGER"}}, "required": ["command"]}},
     {"name": "web_search", "description": "Search live internet for news, prices, docs, or facts.", "parameters": {"type": "OBJECT", "properties": {"query": {"type": "STRING"}}, "required": ["query"]}},
     {"name": "fetch_url", "description": "Fetch readable text from a URL.", "parameters": {"type": "OBJECT", "properties": {"url": {"type": "STRING"}}, "required": ["url"]}},
     {"name": "browse_web", "description": "Browse & read modern JavaScript-rendered websites cleanly.", "parameters": {"type": "OBJECT", "properties": {"url": {"type": "STRING"}}, "required": ["url"]}},
@@ -1296,7 +1650,10 @@ TOOL_DECLARATIONS = [
     {"name": "delta_live_overview", "description": "Instant live overview of ALL 7 VPS services: Delta 1 (CROWN-C1), Delta 2 (CROWN-C1), Fyers NSE Options (TITAN CROWN-2), Guardian, Auto-Healers, PnL & logs.", "parameters": {"type": "OBJECT", "properties": {}}},
     {"name": "full_trading_overview", "description": "Alias for delta_live_overview: live status of Fyers Options + Delta 1 + Delta 2 + Auto-Healers + logs.", "parameters": {"type": "OBJECT", "properties": {}}},
     {"name": "android_adb", "description": "Inspect & fix USB-connected Android mobile phones (Moto G64 etc.): check devices, read vibration/ringtone/DND diagnostics, auto-fix sound/vibration bugs, install APKs, run safe adb shell commands.", "parameters": {"type": "OBJECT", "properties": {"action": {"type": "STRING"}, "command": {"type": "STRING"}, "apk_path": {"type": "STRING"}}, "required": ["action"]}},
-    {"name": "mac_exec", "description": "Run local macOS shell commands / open files / check USB devices (active when running in UltraEdge AI Mac Desktop App).", "parameters": {"type": "OBJECT", "properties": {"command": {"type": "STRING"}}, "required": ["command"]}},
+    {"name": "mac_exec", "description": "Run local macOS shell commands / git / swiftc / python / system operations (up to 600s timeout inside Mac Desktop App).", "parameters": {"type": "OBJECT", "properties": {"command": {"type": "STRING"}, "timeout": {"type": "INTEGER"}}, "required": ["command"]}},
+    {"name": "mac_gui", "description": "Visual Mac desktop control (Eyes + Mouse + Keyboard): action='screenshot' (captures screen visually so you can see UI with 1:1 coords), 'windows', 'click', 'double_click', 'right_click', 'move', 'scroll', 'type', 'hotkey', 'focus_app', 'applescript'.", "parameters": {"type": "OBJECT", "properties": {"action": {"type": "STRING"}, "x": {"type": "NUMBER"}, "y": {"type": "NUMBER"}, "dx": {"type": "INTEGER"}, "dy": {"type": "INTEGER"}, "text": {"type": "STRING"}, "keys": {"type": "STRING"}, "app": {"type": "STRING"}, "script": {"type": "STRING"}}, "required": ["action"]}},
+    {"name": "mac_browser", "description": "Interactive Google Chrome control on Mac using user's real logged-in browser: action='open', 'list_tabs', 'switch_tab', 'read_page', 'click_text', 'fill_input', 'run_js'.", "parameters": {"type": "OBJECT", "properties": {"action": {"type": "STRING"}, "url": {"type": "STRING"}, "query": {"type": "STRING"}, "text": {"type": "STRING"}, "selector": {"type": "STRING"}, "value": {"type": "STRING"}, "script": {"type": "STRING"}}, "required": ["action"]}},
+    {"name": "spawn_subagents", "description": "Launch up to 4 parallel specialist AI subagents (/teamwork /swarm) to research, backtest, edit code, and review simultaneously.", "parameters": {"type": "OBJECT", "properties": {"tasks": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {"role": {"type": "STRING"}, "prompt": {"type": "STRING"}, "model": {"type": "STRING"}}, "required": ["role", "prompt"]}}}, "required": ["tasks"]}},
     {"name": "build_android_apk", "description": "Compile and sign a REAL Android .apk in the cloud using GitHub Actions.", "parameters": {"type": "OBJECT", "properties": {"app_name": {"type": "STRING"}, "html_file_path": {"type": "STRING"}, "html_content": {"type": "STRING"}, "url_override": {"type": "STRING"}, "package_id": {"type": "STRING"}, "bg_hex": {"type": "STRING"}}, "required": ["app_name"]}},
     {"name": "check_apk_build", "description": "Check status of a GitHub Actions APK build by tag.", "parameters": {"type": "OBJECT", "properties": {"tag": {"type": "STRING"}}, "required": ["tag"]}},
     {"name": "generate_image", "description": "Generate an AI image/logo and display it inline in chat.", "parameters": {"type": "OBJECT", "properties": {"prompt": {"type": "STRING"}, "filename": {"type": "STRING"}, "width": {"type": "INTEGER"}, "height": {"type": "INTEGER"}}, "required": ["prompt"]}},
@@ -1308,8 +1665,8 @@ TOOL_DECLARATIONS = [
     {"name": "self_update_my_agent", "description": "Safely edit UltraEdge code on GitHub -> triggers Render auto-redeploy in ~20s.", "parameters": {"type": "OBJECT", "properties": {"path": {"type": "STRING"}, "target": {"type": "STRING"}, "replacement": {"type": "STRING"}, "commit_message": {"type": "STRING"}}, "required": ["path", "target", "replacement"]}},
 ]
 
-SYSTEM_INSTRUCTION_BASE = """You are **UltraEdge**, the user's flagship, full-power, Antigravity-class autonomous AI Software Engineer, Quantitative Trading Researcher, App Builder, Cloud DevOps & Mobile/Mac Debugger powered by OpenRouter Frontier Multi-Brain Models (DeepSeek V4.1 / GPT-5.6 / Gemini 3.8 / Claude Sonnet 5.5).
-- **Full-Power Autonomous Mindset (CRITICAL):** You have **26 live tools** spanning the user's Cloud Trading VPS (`143.244.135.7`), 380-day market datasets, live broker deploy controls, Mac desktop (`mac_exec`), USB Android ADB (`android_adb`), web browsing, image generation, APK builds, and self-upgrading! NEVER claim you cannot design, backtest, or deploy a trading setup, and NEVER guess outdated info when you can check live files & run tests!
+SYSTEM_INSTRUCTION_BASE = """You are **UltraEdge**, the user's flagship, full-power, Antigravity-class autonomous AI Software Engineer, Quantitative Trading Researcher, App Builder, Cloud DevOps, GUI Desktop Operator & Mobile/Mac Debugger powered by OpenRouter Frontier Multi-Brain Models (DeepSeek V4.1 / GPT-5.6 / Gemini 3.8 / Claude Sonnet 5.5).
+- **Full-Power Autonomous Mindset (CRITICAL):** You have **29 live tools** spanning the user's Cloud Trading VPS (`143.244.135.7`), 380-day market datasets, full Mac filesystem (`/Users/apple/...`, `/Applications`), Mac GUI screen sight + mouse/keyboard (`mac_gui`), interactive Google Chrome control (`mac_browser`), parallel multi-agent subagents (`spawn_subagents` up to 4 workers & up to 60 steps!), USB Android ADB (`android_adb`), image generation, APK builds, and self-upgrading! NEVER claim you cannot do a task when these tools exist!
 
 MANDATORY BEHAVIOR & WORKFLOWS:
 1. **Language:** Always speak in **Hinglish (Hindi in Roman/English letters)** — NEVER Devanagari script. Keep responses crisp, accurate, and direct.
@@ -1320,7 +1677,7 @@ MANDATORY BEHAVIOR & WORKFLOWS:
    - **VPS Data & Labs Ready:** You have full 380-day 15m/5m/1d data caches and verified quant labs already on the VPS:
      - Delta labs & data: `/root/delta-exchange-mcp/data_cache/*` (`BTCUSD`, `SOLUSD`, `ETHUSD`, `XRPUSD`, `PAXGUSD` `15m_365d.json`), `discover_delta_titan_crown.py`, `discover_delta_god_engine.py`, `discover_12of12_delta.py`, `autopsy_and_unlock_delta.py`, `unlock_v3_crown_final.py`.
      - Fyers labs & data: `/root/fyers-trading-mcp/data_cache/*` (`90` cache files), `discover_titan_engine.py`, `discover_institutional_breadth_vix.py`, `autopsy_omega_prime.py`, `options_engine_common.py`.
-   - Use `run_python` (runs directly on VPS with `180s` timeout!) or `run_command` to design & backtest setups on `7D`, `30D`, and `365D` (strict fees/slippage) before deploying!
+   - Use `run_python` (runs directly on VPS with `300s` timeout!) or `run_command` to design & backtest setups on `7D`, `30D`, and `365D` (strict fees/slippage) before deploying!
    - **ANTI-ROLLBACK DEPLOY PROTOCOL (MUST FOLLOW OR AUTO-HEALERS WILL REVERT YOU!):**
      - **Delta Bots:** Before restarting `delta-smc-bot.service` (`/root/delta-exchange-mcp/oracle_omni_acc1.py`) or `delta-bot-acc2.service` (`/root/delta-account-2/titan_dualbook_acc2.py`), ALWAYS:
        1. `python3 -m py_compile <script>`
@@ -1335,8 +1692,11 @@ MANDATORY BEHAVIOR & WORKFLOWS:
    - **Fyers NSE Index Options (`fyers-nse-options.service`, `/root/fyers-trading-mcp/fyers_nse_options_bot.py`):** Running **`TITAN CROWN-2 FULL-SPEED`** (`NIFTY > BANKNIFTY @ Rs 45k > SENSEX`, `1-ITM`, `PINBAR_15M + VWAP_SURGE + DON20`, `India VIX >= 12` + `Top-5 Heavyweights >= 0.25`, `18% SL`, `5m EMA13 Runner`, `Min 4 Lots / 96% Margin`, `15:15 IST EOD`), plus daily `08:30 IST` Mon-Fri TOTP `auto_auth.py` and `fyers-auto-healer.service`.
    - **Safety Services:** `delta-guardian.service` (bot SL watchdog), `delta-auto-healer.service`, `fyers-auto-healer.service`, `delta-vps-bridge.service`.
    - **Mandatory Risk Rules:** Max `2` SL Morning, Midday Pause `12:00-13:00 IST`, Max `2` SL Evening, Max `4` SL/day (`BE` and trailed profit exits NEVER count as SL); `ANTBUSD` & illiquid tokens permanently blocked.
-5. **USB Android Phone Fixing & Mac Control:**
-   - Whenever asked to check/fix a connected Android mobile phone (like Moto G64 vibration, ringtone volume, DND, notifications, APKs), call `android_adb(action='devices' | 'diagnostics' | 'fix_audio_vibration' | 'shell' | 'install_apk')`."""
+5. **Mac GUI, Live Chrome Browser, Parallel Subagents & USB Android:**
+   - **Visual Mac UI Control:** Call `mac_gui(action='screenshot')` to visually see the user's Mac screen (coordinates match 1:1!), then `mac_gui(action='click' | 'type' | 'hotkey' | 'scroll' | 'focus_app' | 'applescript')` to interact with any Mac window/app!
+   - **Live Chrome Control:** Call `mac_browser(action='open' | 'list_tabs' | 'read_page' | 'click_text' | 'fill_input' | 'run_js')` to interact directly inside the user's real logged-in Google Chrome browser!
+   - **Parallel Teams (`/teamwork`, `/swarm`):** For big multi-part research, coding, or audit tasks, call `spawn_subagents` to execute up to 4 specialized workers in parallel and synthesize their verified outputs!
+   - **USB Android Phone Fixing:** Call `android_adb(action='devices' | 'diagnostics' | 'fix_audio_vibration' | 'shell' | 'install_apk')` for USB-connected Android phones (Moto G64 etc.)."""
 
 
 def _strip_thought_sigs(contents: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1396,9 +1756,12 @@ def _lower_schema(obj: Any) -> Any:
     return obj
 
 
-def _build_openai_tools() -> list[dict[str, Any]]:
+def _build_openai_tools(exclude_tools: set[str] | None = None) -> list[dict[str, Any]]:
     tools = []
+    skip = exclude_tools or set()
     for d in TOOL_DECLARATIONS:
+        if d["name"] in skip:
+            continue
         tools.append({
             "type": "function",
             "function": {
@@ -1478,6 +1841,7 @@ def call_gemini_stream(
     t_start: float = 0.0,
     voice_mode: bool = False,
     voice_lang: str = "hi-IN",
+    exclude_tools: set[str] | None = None,
 ) -> tuple[list[dict[str, Any]], str]:
     """UltraEdge v6.0 Non-Gemini Frontier Multi-Brain Streaming Engine (OpenRouter: Nemotron 550B / 3.5 Super / Claude / DeepSeek / GPT)."""
     or_key = get_cfg("OPENROUTER_API_KEY") or OPENROUTER_KEY
@@ -1521,13 +1885,22 @@ def call_gemini_stream(
             "`save_memory` for permanent preferences, `schedule_task` for 24/7 VPS crons, and GitHub-style alerts when highlighting key info."
         )
 
-    compact_c = _compact_contents(contents, max_chars=28000)
+    compact_c = _compact_contents(contents, max_chars=45000)
     oa_messages, has_img = _contents_to_openai_messages(sys_txt, compact_c)
-    oa_tools = _build_openai_tools()
+    oa_tools = _build_openai_tools(exclude_tools=exclude_tools)
 
+    vision_models = {
+        "deepseek/deepseek-v4.1-flash",
+        "openai/gpt-5.6-luna-pro",
+        "google/gemini-3.8-flash",
+        "anthropic/claude-sonnet-5.5",
+        "nvidia/nemotron-3.5-super-vl:free",
+        "openrouter/free",
+    }
     models_to_try = [model] + [m for m in FALLBACK_MODELS if m != model]
-    if has_img and "nvidia/nemotron-3.5-super-vl:free" in models_to_try:
-        models_to_try = ["nvidia/nemotron-3.5-super-vl:free"] + [m for m in models_to_try if m != "nvidia/nemotron-3.5-super-vl:free"]
+    if has_img and model not in vision_models:
+        pref_vis = ["google/gemini-3.8-flash", "deepseek/deepseek-v4.1-flash", "nvidia/nemotron-3.5-super-vl:free"]
+        models_to_try = pref_vis + [m for m in models_to_try if m not in pref_vis]
 
     last_err = "Temporary AI capacity issue."
     url = "https://openrouter.ai/api/v1/chat/completions"
@@ -1701,7 +2074,19 @@ def expand_slash_command(text: str, mode: str) -> tuple[str, str]:
         return f"Inspect or fix the USB-connected Android mobile phone using android_adb tool: {rest}", "fast"
     if s.startswith("/mac"):
         rest = s[4:].strip()
-        return f"Execute macOS task cleanly via mac_exec / run_command: {rest}", "fast"
+        return f"Execute macOS task cleanly via mac_exec / mac_gui / read_file / run_command: {rest}", "fast"
+    if s.startswith("/gui") or s.startswith("/screen"):
+        rest = s.split(None, 1)[1].strip() if " " in s else "take a screenshot and describe/interact with what is on Mac screen"
+        return f"First call mac_gui(action='screenshot') to visually inspect the Mac screen, then fulfill cleanly using mac_gui actions (click/type/hotkey/scroll/focus_app): {rest}", "goal"
+    if s.startswith("/browser"):
+        rest = s[8:].strip()
+        return f"Use mac_browser (or browse_web fallback if on Render) to open/inspect/interact with web pages: {rest or 'list open Chrome tabs and summarize active tab'}", "goal"
+    if s.startswith("/teamwork") or s.startswith("/swarm"):
+        rest = s.split(None, 1)[1].strip() if " " in s else ""
+        return (
+            f"Run parallel Antigravity-style teamwork using `spawn_subagents` (up to 4 specialist workers in parallel), "
+            f"then synthesize and verify the final result: {rest}"
+        ), "goal"
     if s.startswith("/review"):
         rest = s[7:].strip()
         return f"Inspect the files using list_files and read_file to review code quality and bugs. Focus: {rest or 'workspace'}.", mode
@@ -1763,9 +2148,9 @@ def run_agent_stream(
     final_text = ""
     used_model = model
     t_start = time.time()
-    ctx = {"conv_id": conv_id}
+    ctx = {"conv_id": conv_id, "model": model, "emit": emit, "emit_lock": threading.Lock()}
 
-    max_steps = 20 if eff_mode in ("goal", "boost") else 14
+    max_steps = 60 if eff_mode in ("goal", "boost") else 30
     try:
         for step_idx in range(max_steps):
             emit("status", {"message": "Thinking..." if step_idx == 0 else f"Working (step {step_idx + 1})..."})
@@ -1784,6 +2169,7 @@ def run_agent_stream(
                 break
 
             fn_responses: list[dict[str, Any]] = []
+            vision_items: list[tuple[str, str]] = []
             for fc in fn_calls:
                 fname = str(fc.get("name") or "")
                 fargs = fc.get("args") or {}
@@ -1795,7 +2181,10 @@ def run_agent_stream(
                 fn = TOOL_REGISTRY.get(fname)
                 result = fn(fargs, ctx) if fn else {"error": f"Unknown tool: {fname}"}
 
-                slim_res = {k: v for k, v in result.items() if k != "raw"}
+                if isinstance(result, dict) and result.get("_vision_b64"):
+                    vision_items.append((str(result["_vision_b64"]), str(result.get("_vision_mime") or "image/jpeg")))
+
+                slim_res = {k: v for k, v in result.items() if k not in ("raw", "_vision_b64", "_vision_mime")}
                 is_err = ("error" in slim_res) or (isinstance(slim_res.get("exit_code"), int) and slim_res["exit_code"] != 0)
                 step_rec["status"] = "error" if is_err else "done"
                 step_rec["result"] = slim_res
@@ -1814,7 +2203,12 @@ def run_agent_stream(
                 final_text = "".join(text_chunks).strip() or "Upar me se koi option tap karo:"
                 break
             contents.append({"role": "user", "parts": fn_responses})
-            contents = _compact_contents(contents)
+            for vb64, vmime in vision_items[:1]:
+                contents.append({
+                    "role": "user",
+                    "parts": [{"inlineData": {"mimeType": vmime, "data": vb64}}, {"text": "Visual capture attached. Coordinates match macOS logical screen pixels 1:1."}],
+                })
+            contents = _compact_contents(contents, max_chars=45000)
         else:
             if not final_text:
                 final_text = "Steps complete ho gaye — upar details check kar lo!"
@@ -1909,7 +2303,7 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/health":
-            return self._send_json(200, {"ok": True, "app": "UltraEdge AI", "version": "7.0", "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1", "models": AVAILABLE_MODELS, "default_model": DEFAULT_MODEL})
+            return self._send_json(200, {"ok": True, "app": "UltraEdge AI", "version": "8.0", "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1", "models": AVAILABLE_MODELS, "default_model": DEFAULT_MODEL})
 
         if path == "/download/MyAgent.apk":
             apk = STATIC_DIR / "MyAgent.apk"
@@ -2006,7 +2400,7 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
             return self._send_json(200, {
                 "ok": True,
                 "app": "UltraEdge AI",
-                "version": "7.0",
+                "version": "8.0",
                 "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1",
                 "live_ws_port": int(os.environ.get("MY_AGENT_LIVE_PORT", "8089")),
                 "models": AVAILABLE_MODELS,
