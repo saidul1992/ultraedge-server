@@ -2410,6 +2410,9 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
         if path == "/api/memories":
             return self._send_json(200, {"memories": get_all_memories()})
 
+        if path == "/api/overview":
+            return self._send_json(200, tool_delta_live_overview({}, {}))
+
         if path == "/api/conversations":
             with DB_LOCK:
                 c = db_conn()
