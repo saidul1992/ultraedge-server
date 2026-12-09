@@ -7,111 +7,157 @@
 <title>UltraEdge</title>
 <style>
   :root {
-    --bg: #0D1017;
-    --surface: #151923;
-    --card: #1C2230;
-    --card-hi: #242C3D;
-    --border: rgba(56, 189, 248, 0.12);
-    --border-hi: rgba(56, 189, 248, 0.28);
-    --text: #F0F6FC;
-    --text-2: #C8D1DF;
-    --muted: #8B97AB;
-    --dim: #606C80;
+    --bg: #070A12;
+    --surface: rgba(17, 23, 38, 0.86);
+    --surface-solid: #111726;
+    --card: #182135;
+    --card-hi: #212D46;
+    --border: rgba(56, 189, 248, 0.14);
+    --border-hi: rgba(56, 189, 248, 0.34);
+    --text: #F4F7FB;
+    --text-2: #D1DAE8;
+    --muted: #8B99B0;
+    --dim: #5F6D85;
     --accent: #38BDF8;
+    --indigo: #6366F1;
     --blue: #0EA5E9;
-    --green: #34A853;
-    --red: #EA4335;
+    --green: #22C55E;
+    --red: #EF4444;
     --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.22); border-radius: 99px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(56, 189, 248, 0.42); }
   html, body {
     margin: 0; padding: 0; height: 100%; width: 100%;
-    background: var(--bg); color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Google Sans", Inter, sans-serif;
+    background:
+      radial-gradient(900px 520px at 15% -10%, rgba(56, 189, 248, 0.11), transparent 60%),
+      radial-gradient(750px 460px at 90% 105%, rgba(99, 102, 241, 0.10), transparent 60%),
+      var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Inter, sans-serif;
     overflow: hidden;
   }
 
   /* PIN LOCK SCREEN */
   #lockScreen {
-    position: fixed; inset: 0; z-index: 200; background: var(--bg);
+    position: fixed; inset: 0; z-index: 200;
+    background:
+      radial-gradient(640px 400px at 50% 35%, rgba(56, 189, 248, 0.14), transparent 65%),
+      radial-gradient(500px 350px at 55% 65%, rgba(99, 102, 241, 0.11), transparent 70%),
+      var(--bg);
     display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 28px;
   }
   .ag-mark {
-    width: 58px; height: 58px; border-radius: 16px; background: var(--surface);
-    border: 1px solid var(--border-hi); display: flex; align-items: center; justify-content: center;
-    margin-bottom: 16px;
+    width: 64px; height: 64px; border-radius: 18px;
+    background: linear-gradient(145deg, rgba(56,189,248,0.16), rgba(99,102,241,0.14));
+    border: 1px solid var(--border-hi);
+    box-shadow: 0 0 36px rgba(56, 189, 248, 0.24), inset 0 1px 0 rgba(255,255,255,0.12);
+    display: flex; align-items: center; justify-content: center; margin-bottom: 16px;
   }
-  .lock-h1 { font-size: 22px; font-weight: 600; margin: 0 0 6px; letter-spacing: -0.3px; }
+  .lock-h1 { font-size: 24px; font-weight: 700; margin: 0 0 6px; letter-spacing: -0.4px; }
   .lock-sub { font-size: 13px; color: var(--muted); text-align: center; margin: 0 0 22px; }
   .pin-card {
-    width: 100%; max-width: 290px; background: var(--surface); border: 1px solid var(--border);
-    border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 11px;
+    width: 100%; max-width: 300px; background: var(--surface);
+    backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    border: 1px solid var(--border-hi); border-radius: 18px; padding: 18px;
+    display: flex; flex-direction: column; gap: 12px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
   }
   .pin-input {
-    width: 100%; background: var(--bg); border: 1px solid var(--border); border-radius: 11px;
-    color: var(--text); font-size: 21px; letter-spacing: 8px; text-align: center; padding: 11px;
-    font-family: var(--mono); outline: none;
+    width: 100%; background: rgba(7, 10, 18, 0.75); border: 1px solid var(--border); border-radius: 12px;
+    color: var(--text); font-size: 22px; letter-spacing: 8px; text-align: center; padding: 12px;
+    font-family: var(--mono); outline: none; transition: border-color 0.2s, box-shadow 0.2s;
   }
-  .pin-input:focus { border-color: var(--accent); }
+  .pin-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16); }
   .btn-unlock {
-    background: var(--text); color: #111318; border: none; border-radius: 11px;
-    padding: 11px; font-size: 14px; font-weight: 600; cursor: pointer;
+    background: linear-gradient(135deg, #38BDF8, #6366F1); color: #fff; border: none; border-radius: 12px;
+    padding: 12px; font-size: 14px; font-weight: 600; cursor: pointer;
+    box-shadow: 0 6px 20px rgba(56, 189, 248, 0.25); transition: transform 0.15s, filter 0.15s;
   }
+  .btn-unlock:hover { filter: brightness(1.08); }
+  .btn-unlock:active { transform: scale(0.98); }
   .lock-err { color: var(--red); font-size: 12.5px; text-align: center; min-height: 16px; }
 
-  /* MAIN EXACT ANTIGRAVITY LAYOUT */
+  /* MAIN LAYOUT */
   #app { display: none; flex-direction: column; height: 100%; width: 100%; }
 
-  /* Minimal Top Header (Exact Antigravity Style) */
+  /* Frosted Glass Top Header */
   .topbar {
-    height: 50px; padding: 0 10px; background: var(--bg);
+    height: 54px; padding: 0 14px;
+    background: rgba(11, 15, 26, 0.78);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
     border-bottom: 1px solid var(--border);
-    display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; gap: 8px;
+    display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; gap: 10px;
   }
-  .tb-group { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .tb-group { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .t-icon {
-    width: 34px; height: 34px; border-radius: 9px; border: none; background: transparent;
+    width: 34px; height: 34px; border-radius: 10px; border: 1px solid transparent; background: transparent;
     color: var(--muted); display: flex; align-items: center; justify-content: center; cursor: pointer;
+    transition: background 0.16s, color 0.16s, border-color 0.16s;
   }
-  .t-icon:active { background: var(--surface); color: var(--text); }
+  .t-icon:hover, .t-icon:active { background: var(--card); color: var(--text); border-color: var(--border); }
   .conv-heading {
-    font-size: 14px; font-weight: 600; color: var(--text); overflow: hidden;
-    text-overflow: ellipsis; white-space: nowrap; max-width: 52vw;
+    font-size: 14.5px; font-weight: 600; color: var(--text); overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; max-width: 48vw; letter-spacing: -0.2px;
   }
+  .ue-badge {
+    display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px;
+    background: rgba(56, 189, 248, 0.10); border: 1px solid rgba(56, 189, 248, 0.25);
+    font-size: 11px; font-weight: 600; color: var(--accent); letter-spacing: 0.2px; flex-shrink: 0;
+  }
+  .ue-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); }
   .ws-pill {
-    display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 9px;
+    display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 10px;
     border: 1px solid var(--border); background: var(--surface); color: var(--text-2);
-    font-size: 12px; font-weight: 500; cursor: pointer;
+    font-size: 12.5px; font-weight: 500; cursor: pointer; transition: all 0.16s;
   }
-  .ws-pill:active { background: var(--card); }
+  .ws-pill:hover, .ws-pill:active { background: var(--card); border-color: var(--border-hi); color: var(--text); }
 
-  /* Chat Stream */
+  /* Chat Stream (Centered on Desktop/Mac, Edge-to-Edge on Mobile) */
   .chat-scroll {
-    flex: 1; overflow-y: auto; padding: 14px 14px 20px;
+    flex: 1; overflow-y: auto; padding: 18px 16px 24px;
     display: flex; flex-direction: column; gap: 18px;
   }
+  .chat-scroll > .msg, .chat-scroll > .welcome { width: 100%; max-width: 840px; margin-left: auto; margin-right: auto; }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 
-  /* Minimal Antigravity Welcome */
+  /* Hero Welcome */
   .welcome {
-    margin: auto 0; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 24px 8px;
+    margin: auto; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 28px 12px;
+    animation: fadeUp 0.25s ease-out;
   }
-  .welcome h2 { font-size: 22px; font-weight: 500; margin: 12px 0 6px; letter-spacing: -0.3px; }
-  .welcome p { font-size: 13px; color: var(--muted); margin: 0 0 22px; max-width: 300px; line-height: 1.45; }
-  .sug-wrap { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 380px; }
+  .welcome h2 {
+    font-size: 25px; font-weight: 700; margin: 14px 0 8px; letter-spacing: -0.5px;
+    background: linear-gradient(120deg, #FFFFFF 20%, #38BDF8 65%, #818CF8 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .welcome p { font-size: 13.5px; color: var(--muted); margin: 0 0 24px; max-width: 440px; line-height: 1.5; }
+  .sug-wrap { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; width: 100%; max-width: 560px; }
   .sug-pill {
-    padding: 8px 13px; border-radius: 999px; border: 1px solid var(--border);
-    background: var(--surface); color: var(--text-2); font-size: 12.5px; cursor: pointer;
+    padding: 12px 14px; border-radius: 14px; border: 1px solid var(--border);
+    background: var(--surface); backdrop-filter: blur(12px);
+    color: var(--text-2); font-size: 12.5px; font-weight: 500; cursor: pointer; text-align: left;
+    display: flex; align-items: center; gap: 9px; transition: all 0.18s;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.2);
   }
-  .sug-pill:active { background: var(--card); border-color: var(--border-hi); color: var(--text); }
+  .sug-pill:hover, .sug-pill:active {
+    background: var(--card); border-color: var(--border-hi); color: var(--text);
+    transform: translateY(-1px); box-shadow: 0 8px 22px rgba(56, 189, 248, 0.14);
+  }
 
-  /* Messages (Exact Antigravity: Subtle User Card + Clean Borderless Agent Prose) */
-  .msg { display: flex; flex-direction: column; gap: 8px; }
+  /* Messages */
+  .msg { display: flex; flex-direction: column; gap: 8px; animation: fadeUp 0.18s ease-out; }
   .user-card {
-    align-self: flex-end; max-width: 92%; background: var(--surface);
-    border: 1px solid var(--border); border-radius: 14px; padding: 10px 14px;
-    font-size: 14.5px; line-height: 1.5; color: var(--text); word-break: break-word;
+    align-self: flex-end; max-width: 84%;
+    background: linear-gradient(135deg, rgba(56,189,248,0.16), rgba(99,102,241,0.16));
+    border: 1px solid var(--border-hi); border-radius: 16px 16px 4px 16px; padding: 11px 15px;
+    font-size: 14.5px; line-height: 1.52; color: var(--text); word-break: break-word;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22);
   }
-  .agent-wrap { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+  .agent-wrap { display: flex; flex-direction: column; gap: 9px; width: 100%; }
 
   /* Exact Antigravity Subtle Gray "Thought for Xs" Accordion */
   .thought-row { font-size: 12.5px; color: var(--muted); }
@@ -251,33 +297,42 @@
   .act-link { background: none; border: none; color: var(--dim); font-size: 11.5px; cursor: pointer; padding: 2px 0; }
   .act-link:active { color: var(--text); }
 
-  /* EXACT GOOGLE ANTIGRAVITY FLOATING COMPOSER CARD */
+  /* FLOATING GLASS COMPOSER CARD */
   .composer-outer {
-    position: relative; padding: 6px 12px calc(12px + env(safe-area-inset-bottom));
-    background: var(--bg); flex-shrink: 0;
+    position: relative; padding: 8px 16px calc(14px + env(safe-area-inset-bottom));
+    background: linear-gradient(180deg, rgba(7,10,18,0) 0%, rgba(7,10,18,0.88) 28%, rgba(7,10,18,0.98) 100%);
+    flex-shrink: 0; width: 100%; max-width: 872px; margin: 0 auto;
   }
   .slash-menu {
-    display: none; position: absolute; left: 12px; right: 12px; bottom: 100%; margin-bottom: 4px;
-    background: var(--surface); border: 1px solid var(--border-hi); border-radius: 14px;
-    overflow: hidden; box-shadow: 0 -10px 30px rgba(0,0,0,0.55); z-index: 40;
+    display: none; position: absolute; left: 16px; right: 16px; bottom: 100%; margin-bottom: 6px;
+    background: var(--surface-solid); border: 1px solid var(--border-hi); border-radius: 14px;
+    overflow: hidden; box-shadow: 0 -14px 36px rgba(0,0,0,0.65); z-index: 40;
+    max-height: 280px; overflow-y: auto;
   }
   .slash-opt {
-    padding: 9px 13px; display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px; display: flex; align-items: center; justify-content: space-between;
     border-bottom: 1px solid var(--border); cursor: pointer; font-size: 12.5px;
+    transition: background 0.14s;
   }
   .slash-opt:last-child { border-bottom: none; }
-  .slash-opt:active { background: var(--card); }
+  .slash-opt:hover, .slash-opt:active { background: var(--card); }
   .composer-box {
-    background: var(--surface); border: 1px solid var(--border-hi); border-radius: 18px;
-    padding: 10px 12px 8px; display: flex; flex-direction: column; gap: 8px;
-    box-shadow: 0 4px 20px rgba(0,0,0,0.28);
+    background: rgba(19, 26, 43, 0.88);
+    backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    border: 1px solid var(--border-hi); border-radius: 20px;
+    padding: 12px 14px 10px; display: flex; flex-direction: column; gap: 9px;
+    box-shadow: 0 10px 32px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.06);
+    transition: border-color 0.2s, box-shadow 0.2s;
   }
-  .composer-box:focus-within { border-color: rgba(138,180,248,0.45); }
+  .composer-box:focus-within {
+    border-color: rgba(56, 189, 248, 0.58);
+    box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25), 0 14px 38px rgba(14, 165, 233, 0.16);
+  }
   .img-bar { display: none; align-items: center; gap: 8px; }
   .img-bar img { height: 40px; border-radius: 7px; border: 1px solid var(--border); }
   .composer-ta {
     width: 100%; background: transparent; border: none; color: var(--text); font-size: 15px;
-    line-height: 1.45; max-height: 120px; min-height: 24px; resize: none; outline: none;
+    line-height: 1.48; max-height: 140px; min-height: 24px; resize: none; outline: none;
     padding: 0; font-family: inherit;
   }
   .composer-ta::placeholder { color: var(--dim); }
@@ -285,32 +340,39 @@
   .comp-l { display: flex; align-items: center; gap: 6px; min-width: 0; overflow-x: auto; }
   .comp-r { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
   .chip-btn {
-    height: 28px; padding: 0 9px; border-radius: 8px; border: 1px solid transparent;
+    height: 29px; padding: 0 10px; border-radius: 9px; border: 1px solid transparent;
     background: transparent; color: var(--muted); font-size: 12px; font-weight: 500;
     display: inline-flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap;
+    transition: all 0.15s;
   }
-  .chip-btn:active, .chip-btn.on { background: var(--card); color: var(--text); border-color: var(--border); }
+  .chip-btn:hover, .chip-btn:active, .chip-btn.on { background: var(--card); color: var(--text); border-color: var(--border); }
   .chip-sel {
-    height: 28px; background: transparent; border: none; color: var(--muted); font-size: 12px;
-    font-weight: 500; outline: none; cursor: pointer; max-width: 125px;
+    height: 29px; background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 9px;
+    padding: 0 8px; color: var(--text-2); font-size: 12px;
+    font-weight: 500; outline: none; cursor: pointer; max-width: 170px;
   }
-  .chip-sel option { background: var(--surface); color: var(--text); }
+  .chip-sel option { background: var(--surface-solid); color: var(--text); }
   .send-circle {
-    width: 32px; height: 32px; border-radius: 50%; border: none; background: var(--text);
-    color: #111318; display: flex; align-items: center; justify-content: center; cursor: pointer;
+    width: 34px; height: 34px; border-radius: 50%; border: none;
+    background: linear-gradient(135deg, #38BDF8, #6366F1);
+    color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(56, 189, 248, 0.35); transition: transform 0.14s, filter 0.14s;
   }
-  .send-circle.stop { background: var(--red); color: #fff; }
+  .send-circle:hover { filter: brightness(1.1); transform: scale(1.04); }
+  .send-circle.stop { background: var(--red); color: #fff; box-shadow: 0 4px 14px rgba(239, 68, 68, 0.35); }
   .mic-circle {
-    width: 32px; height: 32px; border-radius: 50%; border: none; background: transparent;
+    width: 34px; height: 34px; border-radius: 50%; border: none; background: transparent;
     color: var(--muted); display: flex; align-items: center; justify-content: center; cursor: pointer;
+    transition: background 0.15s, color 0.15s;
   }
-  .mic-circle.rec { color: var(--red); background: rgba(234,67,53,0.16); }
+  .mic-circle:hover { background: var(--card); color: var(--text); }
+  .mic-circle.rec { color: var(--red); background: rgba(239,68,68,0.16); }
 
   /* DRAWERS (Left History + Right Workspace Files/Terminal/Artifacts) */
-  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.62); z-index: 60; display: none; }
+  .overlay { position: fixed; inset: 0; background: rgba(4,6,12,0.68); backdrop-filter: blur(4px); z-index: 60; display: none; }
   .drawer {
     position: fixed; top: 0; bottom: 0; width: 84%; max-width: 340px;
-    background: var(--surface); z-index: 70; transition: transform 0.22s ease;
+    background: var(--surface-solid); z-index: 70; transition: transform 0.22s ease;
     display: flex; flex-direction: column;
   }
   .drawer.left { left: 0; border-right: 1px solid var(--border); transform: translateX(-105%); }
@@ -416,26 +478,27 @@
 <!-- PIN LOCK -->
 <div id="lockScreen">
   <div class="ag-mark">
-    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#8AB4F8" stroke-width="2">
-      <path d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2L12 2Z"/>
+    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
     </svg>
   </div>
-  <h1 class="lock-h1">UltraEdge</h1>
-  <p class="lock-sub">550B Frontier AI · Enter PIN</p>
+  <h1 class="lock-h1">UltraEdge AI</h1>
+  <p class="lock-sub">v8.0 Antigravity Engine · Trading + Mac + Mobile</p>
   <div class="pin-card">
     <input id="pinInput" class="pin-input" type="password" inputmode="numeric" maxlength="10" placeholder="••••••" autocomplete="off" />
-    <button id="pinBtn" class="btn-unlock">Unlock</button>
+    <button id="pinBtn" class="btn-unlock">Unlock UltraEdge</button>
     <div id="lockErr" class="lock-err"></div>
   </div>
 </div>
 
-<!-- MAIN EXACT GOOGLE ANTIGRAVITY INTERFACE -->
+<!-- MAIN ULTRAEDGE INTERFACE -->
 <div id="app">
   <header class="topbar">
     <div class="tb-group">
       <button class="t-icon" id="histBtn" title="Conversations">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
       </button>
+      <span class="ue-badge"><span class="ue-dot"></span>UltraEdge v8</span>
       <span class="conv-heading" id="convTitle">UltraEdge</span>
     </div>
     <div class="tb-group">
@@ -522,6 +585,7 @@
       <div style="display:flex;gap:4px;">
         <button class="sm-btn" onclick="loadFiles('/root/delta-exchange-mcp')">D1</button>
         <button class="sm-btn" onclick="loadFiles('/root/delta-account-2')">D2</button>
+        <button class="sm-btn" onclick="loadFiles('/root/fyers-trading-mcp')">FY</button>
         <button class="sm-btn" onclick="loadFiles('')">Home</button>
         <button class="sm-btn blue" onclick="promptNewFile()">+</button>
       </div>
@@ -892,23 +956,23 @@ window.openArtifact = async (aid) => {
 };
 
 function renderWelcome() {
-  $("convTitle").textContent = "UltraEdge";
+  $("convTitle").textContent = "New Session";
   const hr = new Date().getHours();
   const greet = hr < 12 ? "Good morning" : (hr < 17 ? "Good afternoon" : "Good evening");
   $("chatScroll").innerHTML = `
     <div class="welcome">
-      <div class="ag-mark" style="width:52px;height:52px;border-radius:16px;margin-bottom:4px;box-shadow:0 0 28px rgba(56,189,248,0.28);">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2.2">
-          <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+      <div class="ag-mark" style="width:62px;height:62px;border-radius:18px;margin-bottom:4px;">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
         </svg>
       </div>
-      <h2>${greet} · UltraEdge</h2>
-      <p>Antigravity-Power AI · DeepSeek V4.1 / Claude 5.5 · Full VPS (Delta + Fyers), Mac &amp; USB Mobile Control.</p>
+      <h2>${greet} · UltraEdge AI</h2>
+      <p>Full Antigravity Power · Cloud Trading (Delta 1 &amp; 2 + Fyers Options), Mac GUI Control, Parallel Teams &amp; USB Mobile Doctor.</p>
       <div class="sug-wrap">
-        <button class="sug-pill" onclick="quickAsk('/trading')">Delta 1 &amp; 2 + Fyers Live Status</button>
-        <button class="sug-pill" onclick="quickAsk('/mobile diagnostics')">Check Connected Android Phone</button>
-        <button class="sug-pill" onclick="quickAsk('/goal Run 1Y Delta/Fyers backtest & analyze')">Run 1Y Strategy Backtest</button>
-        <button class="sug-pill" onclick="quickAsk('/schedule')">24/7 VPS Schedules</button>
+        <button class="sug-pill" onclick="quickAsk('/trading')">📊 Live Trading Status (Delta + Fyers)</button>
+        <button class="sug-pill" onclick="quickAsk('/gui')">🖥️ Inspect Mac Screen &amp; Control UI</button>
+        <button class="sug-pill" onclick="quickAsk('/teamwork ')">🤖 Run 4-Agent Parallel Teamwork</button>
+        <button class="sug-pill" onclick="quickAsk('/mobile diagnostics')">📱 Fix Connected Android Phone</button>
       </div>
     </div>`;
 }
