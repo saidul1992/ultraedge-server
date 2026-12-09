@@ -612,9 +612,22 @@
         <div class="comp-toolbar">
           <div class="comp-l">
             <input type="file" id="imgInput" accept="image/*" style="display:none" />
-            <button class="chip-btn" id="attachBtn" title="Attach image">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            </button>
+            <input type="file" id="camInput" accept="image/*" capture="environment" style="display:none" />
+            <div class="attach-wrap">
+              <button class="chip-btn" id="attachBtn" title="Attach image">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              </button>
+              <div class="attach-menu" id="attachMenu">
+                <button class="attach-opt" id="optCamera">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                  Camera
+                </button>
+                <button class="attach-opt" id="optGallery">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+                  Gallery
+                </button>
+              </div>
+            </div>
             <button class="chip-btn" id="modeBtn" onclick="toggleMode()">∧ Fast</button>
             <select id="modelSelect" class="chip-sel"></select>
           </div>
