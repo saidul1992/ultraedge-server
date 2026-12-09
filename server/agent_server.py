@@ -44,6 +44,7 @@ from typing import Any
 IST = timezone(timedelta(hours=5, minutes=30))
 APP_DIR = Path(__file__).resolve().parent
 STATIC_DIR = APP_DIR / "static"
+UI_VERSION = "8.5.0"
 
 _MAC_ENV_PATH = Path.home() / ".ultraedge_mac.env"
 if _MAC_ENV_PATH.is_file():
@@ -2255,6 +2256,8 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+        self.send_header("Pragma", "no-cache")
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
@@ -2303,7 +2306,24 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/health":
-            return self._send_json(200, {"ok": True, "app": "UltraEdge AI", "version": "8.0", "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1", "models": AVAILABLE_MODELS, "default_model": DEFAULT_MODEL})
+            return self._send_json(200, {"ok": True, "app": "UltraEdge AI", "version": "8.5", "ui_version": UI_VERSION, "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1", "models": AVAILABLE_MODELS, "default_model": DEFAULT_MODEL})
+
+        if path == "/api/ui-version":
+            return self._send_json(200, {"ok": True, "ui_version": UI_VERSION})
+
+        if path == "/download/UltraEdge.apk":
+            apk = STATIC_DIR / "UltraEdge.apk"
+            if apk.exists():
+                raw = apk.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/vnd.android.package-archive")
+                self.send_header("Content-Disposition", 'attachment; filename="UltraEdge.apk"')
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(raw)
+                return
+            return self._send_json(404, {"error": "UltraEdge.apk not found"})
 
         if path == "/download/MyAgent.apk":
             apk = STATIC_DIR / "MyAgent.apk"
@@ -2370,7 +2390,9 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(raw)))
-                self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
+                self.send_header("Cache-Control", "no-cache, no-store, must-revalidate, max-age=0")
+                self.send_header("Pragma", "no-cache")
+                self.send_header("Expires", "0")
                 self.end_headers()
                 self.wfile.write(raw)
                 return
@@ -2400,7 +2422,8 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
             return self._send_json(200, {
                 "ok": True,
                 "app": "UltraEdge AI",
-                "version": "8.0",
+                "version": "8.5",
+                "ui_version": UI_VERSION,
                 "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1",
                 "live_ws_port": int(os.environ.get("MY_AGENT_LIVE_PORT", "8089")),
                 "models": AVAILABLE_MODELS,
