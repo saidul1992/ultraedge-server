@@ -147,18 +147,27 @@
   }
   .thought-row.open .thought-content { display: block; }
 
-  /* Compact Antigravity Tool Step Rows */
-  .steps-list { display: flex; flex-direction: column; gap: 5px; }
-  .step-item {
-    border-radius: 10px; background: rgba(255,255,255,0.025); border: 1px solid var(--border);
+  /* Compact Antigravity Tool Step Progress Group */
+  .steps-group {
+    border-radius: 9px; background: rgba(255,255,255,0.025); border: 1px solid var(--border);
     overflow: hidden; font-size: 12px;
   }
-  .step-head {
-    padding: 7px 10px; display: flex; align-items: center; justify-content: space-between;
-    gap: 8px; cursor: pointer;
+  .steps-group-hdr {
+    padding: 6px 10px; display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; cursor: pointer; user-select: none; color: var(--muted); font-size: 12px;
   }
-  .step-hl { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .s-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .steps-group-hdr:hover { color: var(--text-2); background: rgba(255,255,255,0.02); }
+  .steps-group-body { display: none; border-top: 1px solid var(--border); padding: 4px 6px; }
+  .steps-group.open .steps-group-body { display: flex; flex-direction: column; gap: 2px; max-height: 280px; overflow-y: auto; }
+  .steps-list { display: flex; flex-direction: column; gap: 3px; }
+  .step-item { border-radius: 6px; overflow: hidden; font-size: 12px; }
+  .step-head {
+    padding: 4px 6px; display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; cursor: pointer; border-radius: 6px;
+  }
+  .step-head:hover { background: rgba(255,255,255,0.04); }
+  .step-hl { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .s-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
   .s-dot.running { background: var(--accent); animation: pulse 1s infinite; }
   .s-dot.done { background: var(--green); }
   .s-dot.error { background: var(--red); }
@@ -271,36 +280,33 @@
   .act-link { background: none; border: none; color: var(--dim); font-size: 11.5px; cursor: pointer; padding: 2px 0; }
   .act-link:active { color: var(--text); }
 
-  /* FLOATING GLASS COMPOSER CARD */
+  /* EXACT ANTIGRAVITY COMPOSER CARD */
   .composer-outer {
-    position: relative; padding: 8px 16px calc(14px + env(safe-area-inset-bottom));
-    background: linear-gradient(180deg, rgba(7,10,18,0) 0%, rgba(7,10,18,0.88) 28%, rgba(7,10,18,0.98) 100%);
-    flex-shrink: 0; width: 100%; max-width: 872px; margin: 0 auto;
+    position: relative; padding: 6px 18px calc(14px + env(safe-area-inset-bottom));
+    background: var(--bg);
+    flex-shrink: 0; width: 100%; max-width: 856px; margin: 0 auto;
   }
   .slash-menu {
-    display: none; position: absolute; left: 16px; right: 16px; bottom: 100%; margin-bottom: 6px;
-    background: var(--surface-solid); border: 1px solid var(--border-hi); border-radius: 14px;
-    overflow: hidden; box-shadow: 0 -14px 36px rgba(0,0,0,0.65); z-index: 40;
+    display: none; position: absolute; left: 18px; right: 18px; bottom: 100%; margin-bottom: 6px;
+    background: var(--surface-solid); border: 1px solid var(--border-hi); border-radius: 12px;
+    overflow: hidden; box-shadow: 0 -10px 28px rgba(0,0,0,0.55); z-index: 40;
     max-height: 280px; overflow-y: auto;
   }
   .slash-opt {
-    padding: 10px 14px; display: flex; align-items: center; justify-content: space-between;
+    padding: 9px 13px; display: flex; align-items: center; justify-content: space-between;
     border-bottom: 1px solid var(--border); cursor: pointer; font-size: 12.5px;
-    transition: background 0.14s;
   }
   .slash-opt:last-child { border-bottom: none; }
   .slash-opt:hover, .slash-opt:active { background: var(--card); }
   .composer-box {
-    background: rgba(19, 26, 43, 0.88);
-    backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
-    border: 1px solid var(--border-hi); border-radius: 20px;
-    padding: 12px 14px 10px; display: flex; flex-direction: column; gap: 9px;
-    box-shadow: 0 10px 32px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.06);
-    transition: border-color 0.2s, box-shadow 0.2s;
+    background: #1A1B20;
+    border: 1px solid rgba(255, 255, 255, 0.10); border-radius: 16px;
+    padding: 11px 14px 9px; display: flex; flex-direction: column; gap: 8px;
+    transition: border-color 0.16s;
   }
   .composer-box:focus-within {
-    border-color: rgba(56, 189, 248, 0.58);
-    box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25), 0 14px 38px rgba(14, 165, 233, 0.16);
+    border-color: rgba(255, 255, 255, 0.22);
+    box-shadow: none;
   }
   .img-bar { display: none; align-items: center; gap: 8px; }
   .img-bar img { height: 40px; border-radius: 7px; border: 1px solid var(--border); }
@@ -478,10 +484,11 @@
   .v-btn.end { background: var(--red); border-color: var(--red); color: #fff; }
   .v-btn.muted { background: rgba(234,67,53,0.22); border-color: var(--red); color: #FCA5A5; }
   .voice-call-btn {
-    width: 32px; height: 32px; border-radius: 50%; border: 1px solid rgba(138,180,248,0.35);
-    background: rgba(66,133,244,0.16); color: var(--accent);
+    width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--border);
+    background: rgba(255,255,255,0.05); color: var(--text-2);
     display: flex; align-items: center; justify-content: center; cursor: pointer;
   }
+  .voice-call-btn:hover { background: var(--card); color: var(--text); }
 </style>
 </head>
 <body>
@@ -872,28 +879,34 @@ window.toggleMode = () => {
 
 function niceToolLabel(tool) {
   const m = {
-    delta_live_overview: "Checked Delta 1 & 2 live",
-    run_command: "Ran VPS command",
+    delta_live_overview: "Checked trading overview",
+    full_trading_overview: "Checked trading overview",
+    run_command: "Ran command",
     run_python: "Ran Python",
-    read_file: "Read file",
-    write_file: "Wrote file",
-    edit_file: "Edited file",
-    list_files: "Listed files",
-    grep_search: "Searched code",
+    read_file: "Analyzed",
+    write_file: "Wrote",
+    edit_file: "Edited",
+    list_files: "Listed",
+    grep_search: "Searched",
     web_search: "Searched web",
-    fetch_url: "Read webpage",
-    browse_web: "Browsed JS webpage",
+    fetch_url: "Read URL",
+    browse_web: "Browsed page",
     create_artifact: "Created artifact",
-    update_plan: "Updated task plan",
-    build_android_apk: "Building APK on GitHub Cloud",
-    check_apk_build: "Checking APK Build Status",
-    generate_image: "Generated AI Image",
-    save_memory: "Saved permanent memory",
-    list_memories: "Loaded saved memories",
+    update_plan: "Updated plan",
+    android_adb: "Android ADB",
+    mac_exec: "Ran Mac command",
+    mac_gui: "Mac UI",
+    mac_browser: "Chrome browser",
+    spawn_subagents: "Parallel team",
+    build_android_apk: "Building APK",
+    check_apk_build: "Checking APK",
+    generate_image: "Generated image",
+    save_memory: "Saved rule",
+    list_memories: "Loaded rules",
     ask_question: "Question",
-    schedule_task: "Managed 24/7 VPS schedule",
-    self_read_my_agent: "Read own My Agent code",
-    self_update_my_agent: "Self-upgraded My Agent & deployed",
+    schedule_task: "VPS schedule",
+    self_read_my_agent: "Analyzed UltraEdge",
+    self_update_my_agent: "Updated UltraEdge",
   };
   return m[tool] || tool;
 }
@@ -1002,6 +1015,32 @@ function renderWelcome() {
 }
 window.quickAsk = (t) => { $("msgInput").value = t; sendMessage(); };
 
+function renderStepsContainer(aw, steps) {
+  if (!steps || !steps.length) return;
+  const richTools = new Set(["update_plan", "generate_image", "ask_question", "create_artifact"]);
+  const regular = [], rich = [];
+  steps.forEach(s => (richTools.has(s.tool) ? rich : regular).push(s));
+  if (regular.length === 1) {
+    const sl = document.createElement("div"); sl.className = "steps-list";
+    sl.appendChild(makeStep(regular[0]));
+    aw.appendChild(sl);
+  } else if (regular.length > 1) {
+    const grp = document.createElement("div"); grp.className = "steps-group";
+    const errC = regular.filter(x => x.status === "error").length;
+    const lbl = errC ? `Worked through ${regular.length} steps (${errC} retried)` : `Worked through ${regular.length} steps`;
+    grp.innerHTML = `<div class="steps-group-hdr"><span><span class="s-dot ${errC ? 'done' : 'done'}" style="display:inline-block;margin-right:7px;"></span>${esc(lbl)}</span><span>▾</span></div><div class="steps-group-body"></div>`;
+    const body = grp.querySelector(".steps-group-body");
+    regular.forEach(s => body.appendChild(makeStep(s)));
+    grp.querySelector(".steps-group-hdr").onclick = () => grp.classList.toggle("open");
+    aw.appendChild(grp);
+  }
+  if (rich.length) {
+    const rl = document.createElement("div"); rl.className = "steps-list";
+    rich.forEach(s => rl.appendChild(makeStep(s)));
+    aw.appendChild(rl);
+  }
+}
+
 function appendSaved(m) {
   const wrap = $("chatScroll");
   if (wrap.querySelector(".welcome")) wrap.innerHTML = "";
@@ -1011,11 +1050,7 @@ function appendSaved(m) {
   } else {
     const aw = document.createElement("div"); aw.className = "agent-wrap";
     if (m.thought) aw.appendChild(makeThought(m.thought, m.thought_sec));
-    if (m.steps && m.steps.length) {
-      const sl = document.createElement("div"); sl.className = "steps-list";
-      m.steps.forEach(s => sl.appendChild(makeStep(s)));
-      aw.appendChild(sl);
-    }
+    if (m.steps && m.steps.length) renderStepsContainer(aw, m.steps);
     const mdDiv = document.createElement("div"); mdDiv.innerHTML = renderMd(m.content);
     aw.appendChild(mdDiv);
     const acts = document.createElement("div"); acts.className = "msg-actions";
@@ -1091,7 +1126,23 @@ async function sendMessage() {
             stEl.querySelector("span:last-child").textContent = niceToolLabel(d.tool) + "...";
             liveArgs[d.index] = d.args || {};
             const card = makeStep({ tool: d.tool, args: d.args, status: "running" });
-            liveCards[d.index] = card; slEl.appendChild(card);
+            liveCards[d.index] = card;
+            if (!slEl.dataset.grp) {
+              slEl.appendChild(card);
+              if (slEl.children.length > 2) {
+                const existing = Array.from(slEl.children);
+                slEl.innerHTML = ""; slEl.dataset.grp = "1";
+                const grp = document.createElement("div"); grp.className = "steps-group";
+                grp.innerHTML = `<div class="steps-group-hdr"><span><span class="s-dot running" style="display:inline-block;margin-right:7px;"></span><span class="grp-lbl">Progress updates (${existing.length} steps)</span></span><span>▾</span></div><div class="steps-group-body"></div>`;
+                const body = grp.querySelector(".steps-group-body");
+                existing.forEach(c => body.appendChild(c));
+                grp.querySelector(".steps-group-hdr").onclick = () => grp.classList.toggle("open");
+                slEl.appendChild(grp);
+              }
+            } else {
+              const body = slEl.querySelector(".steps-group-body");
+              if (body) { body.appendChild(card); slEl.querySelector(".grp-lbl").textContent = `Progress updates (${body.children.length} steps)`; }
+            }
           } else if (evt === "tool_result") {
             const card = makeStep({ tool: d.tool, args: liveArgs[d.index] || {}, status: d.status, result: d.result });
             if (liveCards[d.index]) liveCards[d.index].replaceWith(card);
@@ -1099,6 +1150,10 @@ async function sendMessage() {
           } else if (evt === "done") {
             gotDone = true;
             stEl.remove();
+            const grpHdrDot = slEl.querySelector(".steps-group-hdr .s-dot");
+            const grpBody = slEl.querySelector(".steps-group-body");
+            if (grpHdrDot) grpHdrDot.className = "s-dot done";
+            if (grpBody && slEl.querySelector(".grp-lbl")) slEl.querySelector(".grp-lbl").textContent = `Worked through ${grpBody.children.length} steps`;
             BUSY = false; ABORT_CTRL = null;
             $("sendBtn").classList.remove("stop");
             $("sendBtn").innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>`;
