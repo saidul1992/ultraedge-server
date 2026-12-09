@@ -1,16 +1,12 @@
 #!/usr/bin/env python3
 """
-My Agent v3.0 — Exact Google Antigravity Experience on Android.
-Pure Python 3 stdlib (~24 MB RAM) running 24/7 on Cloud VPS (cloud-server:8088).
-
-Upgrades in v3.0:
-  - Exact Antigravity System Prompt + User's Trading Rules (#1-#10) & Direct-Answer Discipline
-    (Answers crisp & direct in chat with Markdown tables; uses Artifacts only for plans/long reports/apps)
-  - Real Live `delta_live_overview`: fetches live Delta Exchange wallet balances, open positions,
-    live mark prices/unrealized PnL, today's trades/SLs, AND latest AI scan logs for Delta 1 & Delta 2!
-  - Full safe `run_command` + codebase access to workspace AND `/root/delta-exchange-mcp` & `/root/delta-account-2`
-  - 5-model reliable free-tier Gemini fallback chain (`gemini-flash-lite-latest`, `gemini-3.5-flash-lite`,
-    `gemini-3.5-flash`, `gemini-3-flash-preview`, `gemini-flash-latest`)
+UltraEdge v7.0 — Full Antigravity-Class Autonomous AI (Cloud + Mac App + Trading VPS + USB ADB).
+Pure Python 3 stdlib (~24 MB RAM):
+  - Full-Power Cloud VPS Control: /root/delta-exchange-mcp, /root/delta-account-2,
+    /root/fyers-trading-mcp, /root/my-agent (180s Python backtests + systemd deploy + auto-healer aware)
+  - Real-time Live Trading Overview (Delta 1 CROWN-C1, Delta 2 CROWN-C1, Fyers TITAN CROWN-2 Options + 7 Services)
+  - Direct Mac Desktop + USB Android (ADB) Bug-Fixing Tools (when running via UltraEdge AI.app on Mac)
+  - Validated OpenRouter Multi-Brain Chain (DeepSeek V4.1 Flash/Pro, GPT-5.6 Luna, Gemini 3.8 Flash, Claude Sonnet 5.5 + Free Fallback)
 """
 
 from __future__ import annotations
@@ -27,6 +23,7 @@ import mimetypes
 import os
 import queue
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -46,28 +43,45 @@ from typing import Any
 IST = timezone(timedelta(hours=5, minutes=30))
 APP_DIR = Path(__file__).resolve().parent
 STATIC_DIR = APP_DIR / "static"
+
+_MAC_ENV_PATH = Path.home() / ".ultraedge_mac.env"
+if _MAC_ENV_PATH.is_file():
+    try:
+        for _ln in _MAC_ENV_PATH.read_text(errors="ignore").splitlines():
+            _s = _ln.strip()
+            if _s and not _s.startswith("#") and "=" in _s:
+                _k, _v = _s.split("=", 1)
+                os.environ.setdefault(_k.strip(), _v.strip().strip("'\""))
+    except Exception:
+        pass
+
 WORKSPACE_DIR = Path(os.environ.get("MY_AGENT_WORKSPACE", str(APP_DIR / "workspace"))).resolve()
 DB_PATH = Path(os.environ.get("MY_AGENT_DB", str(APP_DIR / "my_agent.db"))).resolve()
 
 ALLOWED_EXTRA_ROOTS = [
     Path("/root/delta-exchange-mcp").resolve(),
     Path("/root/delta-account-2").resolve(),
+    Path("/root/fyers-trading-mcp").resolve(),
+    Path("/root/my-agent").resolve(),
 ]
 
 AVAILABLE_MODELS = [
+    {"id": "deepseek/deepseek-v4.1-flash", "label": "DeepSeek V4.1 Flash (Pro 1M)"},
+    {"id": "deepseek/deepseek-v4-pro-0813", "label": "DeepSeek V4 Pro Reasoning"},
+    {"id": "openai/gpt-5.6-luna-pro", "label": "GPT-5.6 Luna Pro (1M)"},
+    {"id": "google/gemini-3.8-flash", "label": "Gemini 3.8 Flash (Vision 1M)"},
+    {"id": "anthropic/claude-sonnet-5.5", "label": "Claude Sonnet 5.5 (Flagship)"},
     {"id": "nvidia/nemotron-3-ultra-550b-a55b:free", "label": "UltraEdge 550B (Free)"},
-    {"id": "nvidia/nemotron-3.5-super-vl:free", "label": "UltraEdge Vision 1M (Free)"},
-    {"id": "nvidia/nemotron-3.5-lightning:free", "label": "UltraEdge Fast 1M (Free)"},
+    {"id": "nvidia/nemotron-3.5-super-vl:free", "label": "UltraEdge Vision (Free)"},
     {"id": "openrouter/free", "label": "UltraEdge Auto (Free)"},
-    {"id": "anthropic/claude-sonnet-4", "label": "Claude Sonnet 4 (Pro)"},
-    {"id": "deepseek/deepseek-r1", "label": "DeepSeek R1 (Pro)"},
-    {"id": "openai/gpt-4.1", "label": "GPT-4.1 (Pro)"},
 ]
-DEFAULT_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
+DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash"
 FALLBACK_MODELS = [
+    "deepseek/deepseek-v4.1-flash",
+    "openai/gpt-5.6-luna-pro",
+    "google/gemini-3.8-flash",
     "nvidia/nemotron-3-ultra-550b-a55b:free",
     "nvidia/nemotron-3.5-super-vl:free",
-    "nvidia/nemotron-3.5-lightning:free",
     "openrouter/free",
 ]
 
@@ -99,6 +113,7 @@ def load_env_file(paths: list[Path]) -> dict[str, str]:
 
 
 ENV_MAP = load_env_file([
+    Path.home() / ".ultraedge_mac.env",
     APP_DIR / ".env",
     Path("/root/my-agent/.env"),
     Path("/root/delta-exchange-mcp/.env"),
@@ -107,7 +122,14 @@ ENV_MAP = load_env_file([
 
 
 def get_cfg(key: str, default: str = "") -> str:
-    return os.environ.get(key) or ENV_MAP.get(key) or default
+    val = os.environ.get(key) or ENV_MAP.get(key)
+    if val:
+        return val
+    if key == "OPENROUTER_API_KEY":
+        kp = Path("/Users/apple/.gemini/antigravity/scratch/ultraedge/.openrouter_key")
+        if kp.is_file():
+            return kp.read_text().strip()
+    return default
 
 
 PIN_CODE = get_cfg("MY_AGENT_PIN", "__SET_MY_AGENT_PIN_SECRET__")
@@ -377,7 +399,12 @@ def _vps_bridge_cfg() -> tuple[str, str]:
 
 def _is_vps_path(raw: str) -> bool:
     s = (raw or "").strip()
-    return s.startswith("/root/delta-exchange-mcp") or s.startswith("/root/delta-account-2")
+    return (
+        s.startswith("/root/delta-exchange-mcp")
+        or s.startswith("/root/delta-account-2")
+        or s.startswith("/root/fyers-trading-mcp")
+        or s.startswith("/root/my-agent")
+    )
 
 
 def _vps_bridge_call(method: str, path: str, payload: dict[str, Any] | None = None, timeout: int = 32) -> dict[str, Any] | None:
@@ -564,46 +591,56 @@ def tool_grep_search(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, An
 
 def tool_run_python(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any]:
     code = str(args.get("code") or "")
+    cwd = str(args.get("cwd") or "/root/delta-exchange-mcp").strip()
+    env_tgt = str(args.get("env") or "auto").strip().lower()
     if not code.strip():
         return {"error": "code is required"}
+    if env_tgt != "local":
+        res = _vps_bridge_call("POST", "/bridge/python", {"code": code, "cwd": cwd, "timeout": 180}, timeout=190)
+        if res is not None:
+            return res
     try:
+        local_cwd = cwd if (os.environ.get("MY_AGENT_MAC_APP") == "1" and Path(cwd).is_dir()) else str(WORKSPACE_DIR)
         proc = subprocess.run(
             [sys.executable, "-c", code],
-            cwd=str(WORKSPACE_DIR),
+            cwd=local_cwd,
             capture_output=True,
             text=True,
-            timeout=30,
+            timeout=120,
         )
-        return {"exit_code": proc.returncode, "stdout": (proc.stdout or "")[:9000], "stderr": (proc.stderr or "")[:4000]}
+        return {"exit_code": proc.returncode, "cwd": local_cwd, "stdout": (proc.stdout or "")[:14000], "stderr": (proc.stderr or "")[:4000]}
     except subprocess.TimeoutExpired:
-        return {"error": "Python execution timed out (30s limit)."}
+        return {"error": "Python execution timed out (120s limit)."}
     except Exception as exc:
         return {"error": str(exc)}
 
 
 def tool_run_command(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any]:
     cmd = str(args.get("command") or "").strip()
+    cwd = str(args.get("cwd") or "/root/delta-exchange-mcp").strip()
+    target = str(args.get("target") or "vps").strip().lower()
     if not cmd:
         return {"error": "command is required"}
     for pat in DANGEROUS_SHELL_PATTERNS:
         if re.search(pat, cmd, re.IGNORECASE):
             return {"error": "Blocked destructive OS command for safety."}
-    # If running on Render Cloud with Trading VPS Bridge connected, execute directly on Trading VPS!
-    res = _vps_bridge_call("POST", "/bridge/cmd", {"command": cmd}, timeout=35)
-    if res is not None:
-        return res
+    if target != "mac":
+        res = _vps_bridge_call("POST", "/bridge/cmd", {"command": cmd, "cwd": cwd, "timeout": 180}, timeout=190)
+        if res is not None:
+            return res
     try:
+        local_cwd = cwd if (os.environ.get("MY_AGENT_MAC_APP") == "1" and Path(cwd).is_dir()) else str(WORKSPACE_DIR)
         proc = subprocess.run(
             cmd,
             shell=True,
-            cwd=str(WORKSPACE_DIR),
+            cwd=local_cwd,
             capture_output=True,
             text=True,
-            timeout=30,
+            timeout=120,
         )
-        return {"exit_code": proc.returncode, "stdout": (proc.stdout or "")[:9000], "stderr": (proc.stderr or "")[:4000]}
+        return {"exit_code": proc.returncode, "cwd": local_cwd, "stdout": (proc.stdout or "")[:14000], "stderr": (proc.stderr or "")[:4000]}
     except subprocess.TimeoutExpired:
-        return {"error": "Command timed out (30s limit)."}
+        return {"error": "Command timed out (120s limit)."}
     except Exception as exc:
         return {"error": str(exc)}
 
@@ -731,10 +768,13 @@ def _delta_signed_get(api_key: str, api_secret: str, path: str) -> dict[str, Any
 
 
 def tool_delta_live_overview(_args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any]:
-    """Ultra-fast live overview of Delta 1 & Delta 2 (via Trading VPS Bridge on Render, or locally on VPS!)."""
-    res = _vps_bridge_call("GET", "/bridge/delta-overview", timeout=10)
+    """Ultra-fast live overview of Delta 1, Delta 2, Fyers Options & Auto-Healers via VPS Bridge."""
+    res = _vps_bridge_call("GET", "/bridge/full-overview", timeout=12)
     if res is not None and "error" not in res:
         return res
+    res2 = _vps_bridge_call("GET", "/bridge/delta-overview", timeout=10)
+    if res2 is not None and "error" not in res2:
+        return res2
     now_ist = datetime.now(IST).strftime("%Y-%m-%d %H:%M IST")
     svcs = ("delta-smc-bot.service", "delta-bot-acc2.service", "delta-guardian.service")
     out: dict[str, Any] = {"time_ist": now_ist, "services": {}, "accounts": {}, "live_prices": {}}
@@ -1105,6 +1145,111 @@ def tool_self_update_my_agent(args: dict[str, Any], _ctx: dict[str, Any]) -> dic
         return {"error": f"Self-upgrade failed: {exc}"}
 
 
+def _find_adb_binary() -> str | None:
+    cand = [
+        os.environ.get("MY_AGENT_LOCAL_ADB", "").strip(),
+        "/Users/apple/.gemini/antigravity/scratch/android-tools/platform-tools/adb",
+        shutil.which("adb") or "",
+    ]
+    for c in cand:
+        if c and Path(c).is_file():
+            return c
+    return None
+
+
+def tool_android_adb(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any]:
+    """Inspect & fix USB-connected Android phones (vibration, ringtone, DND, dumpsys, APK install) via ADB."""
+    action = str(args.get("action") or "diagnostics").strip().lower()
+    command = str(args.get("command") or "").strip()
+    apk_path = str(args.get("apk_path") or "").strip()
+    adb = _find_adb_binary()
+    if not adb:
+        return {
+            "usb_adb_available_here": False,
+            "note": (
+                "USB ADB is only directly accessible when running inside UltraEdge AI Mac Desktop App (where the phone USB cable is plugged in). "
+                "On Cloud Web/Mobile, open 'UltraEdge AI.app' on Mac to run live USB fixes, OR run these adb steps on Mac:"
+            ),
+            "suggested_adb_commands": [
+                "/Users/apple/.gemini/antigravity/scratch/android-tools/platform-tools/adb devices -l",
+                "/Users/apple/.gemini/antigravity/scratch/android-tools/platform-tools/adb shell settings put system vibrate_when_ringing 1",
+                "/Users/apple/.gemini/antigravity/scratch/android-tools/platform-tools/adb shell settings put global zen_mode 0",
+            ],
+        }
+
+    def _run_adb(argv: list[str], timeout: int = 20) -> dict[str, Any]:
+        p = subprocess.run([adb, *argv], capture_output=True, text=True, timeout=timeout)
+        return {"returncode": p.returncode, "stdout": (p.stdout or "")[:8000], "stderr": (p.stderr or "")[:3000]}
+
+    try:
+        devs = _run_adb(["devices", "-l"])
+        if action == "devices":
+            return {"ok": True, "adb": adb, **devs}
+        lines = [l for l in (devs.get("stdout") or "").splitlines()[1:] if "\tdevice" in l]
+        if not lines:
+            return {
+                "ok": False,
+                "error": "Koi Android phone USB Debugging se connected nahi dikh raha hai. Cable lagakar phone par 'Allow USB debugging' tap karein.",
+                "raw_devices": devs.get("stdout", ""),
+            }
+        if action == "diagnostics":
+            script = (
+                "echo '=== DEVICE ==='; getprop ro.product.model; getprop ro.build.display.id; getprop ro.build.version.release; "
+                "echo '=== AUDIO_RINGTONE_VIBRATE ==='; "
+                "settings get system vibrate_when_ringing; settings get system haptic_feedback_enabled; settings get global zen_mode; "
+                "settings get system ringtone; settings get system notification_sound; "
+                "echo '=== STREAM_VOLUMES ==='; dumpsys audio | grep -E 'STREAM_RING|STREAM_NOTIFICATION|Ringer mode' | head -n 16; "
+                "echo '=== VIBRATOR ==='; dumpsys vibrator | head -n 22"
+            )
+            res = _run_adb(["shell", script])
+            return {"ok": True, "device": lines[0], **res}
+        if action == "fix_audio_vibration":
+            fix_cmd = (
+                "settings put system vibrate_when_ringing 1; "
+                "settings put system haptic_feedback_enabled 1; "
+                "settings put system ring_vibration_intensity 3; "
+                "settings put system notification_vibration_intensity 3; "
+                "settings put global zen_mode 0; "
+                "cmd audio set-ringer-mode NORMAL 2>/dev/null || true; "
+                "media volume --stream 2 --set 12 2>/dev/null || cmd media_session volume --stream 2 --set 12 2>/dev/null || true; "
+                "echo 'DONE_FIX_VERIFY:'; settings get system vibrate_when_ringing; settings get global zen_mode; "
+                "dumpsys audio | grep -E 'STREAM_RING|Ringer mode' | head -n 10"
+            )
+            res = _run_adb(["shell", fix_cmd])
+            return {"ok": True, "action": "fix_audio_vibration", "device": lines[0], **res}
+        if action == "install_apk":
+            if not apk_path or not Path(apk_path).is_file():
+                return {"error": f"APK file not found: {apk_path}"}
+            return {"ok": True, "device": lines[0], **_run_adb(["install", "-r", apk_path], timeout=60)}
+        if action == "shell":
+            if not command:
+                return {"error": "command is required for action='shell'"}
+            for bad in ("rm -rf", "mkfs", "dd if=", "reboot bootloader", "format "):
+                if bad in command.lower():
+                    return {"error": f"Blocked unsafe adb command: {bad}"}
+            return {"ok": True, "device": lines[0], **_run_adb(["shell", command])}
+        return {"error": "action must be devices, diagnostics, fix_audio_vibration, install_apk, or shell"}
+    except Exception as exc:
+        return {"error": f"ADB error: {exc}"}
+
+
+def tool_mac_exec(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any]:
+    """Run safe local macOS commands or open Mac apps/files (when running via UltraEdge AI.app on Mac)."""
+    if os.environ.get("MY_AGENT_MAC_APP") != "1":
+        return {"error": "mac_exec is available only when running inside the UltraEdge AI Mac Desktop App (on macOS)."}
+    cmd = str(args.get("command") or "").strip()
+    if not cmd:
+        return {"error": "command is required"}
+    for pat in DANGEROUS_SHELL_PATTERNS:
+        if re.search(pat, cmd, re.IGNORECASE):
+            return {"error": "Blocked destructive OS command for safety."}
+    try:
+        p = subprocess.run(cmd, shell=True, cwd=str(Path.home()), capture_output=True, text=True, timeout=60)
+        return {"exit_code": p.returncode, "stdout": (p.stdout or "")[:12000], "stderr": (p.stderr or "")[:4000]}
+    except Exception as exc:
+        return {"error": str(exc)}
+
+
 TOOL_REGISTRY = {
     "list_files": tool_list_files,
     "read_file": tool_read_file,
@@ -1120,6 +1265,9 @@ TOOL_REGISTRY = {
     "update_plan": tool_update_plan,
     "create_artifact": tool_create_artifact,
     "delta_live_overview": tool_delta_live_overview,
+    "full_trading_overview": tool_delta_live_overview,
+    "android_adb": tool_android_adb,
+    "mac_exec": tool_mac_exec,
     "build_android_apk": tool_build_android_apk,
     "check_apk_build": tool_check_apk_build,
     "generate_image": tool_generate_image,
@@ -1132,50 +1280,63 @@ TOOL_REGISTRY = {
 }
 
 TOOL_DECLARATIONS = [
-    {"name": "list_files", "description": "List files/folders in workspace or /root/delta-exchange-mcp or /root/delta-account-2.", "parameters": {"type": "OBJECT", "properties": {"path": {"type": "STRING"}}}},
-    {"name": "read_file", "description": "Read a file with line numbers (supports workspace relative path or /root/delta-exchange-mcp/... / /root/delta-account-2/...).", "parameters": {"type": "OBJECT", "properties": {"path": {"type": "STRING"}, "start_line": {"type": "INTEGER"}, "end_line": {"type": "INTEGER"}}, "required": ["path"]}},
-    {"name": "write_file", "description": "Create or overwrite a file (returns unified diff & preview_url for workspace HTML).", "parameters": {"type": "OBJECT", "properties": {"path": {"type": "STRING"}, "content": {"type": "STRING"}}, "required": ["path", "content"]}},
-    {"name": "edit_file", "description": "Exact find & replace edit on a file (returns unified diff).", "parameters": {"type": "OBJECT", "properties": {"path": {"type": "STRING"}, "target": {"type": "STRING"}, "replacement": {"type": "STRING"}}, "required": ["path", "target", "replacement"]}},
+    {"name": "list_files", "description": "List files/folders in workspace or VPS (/root/delta-exchange-mcp, /root/delta-account-2, /root/fyers-trading-mcp, /root/my-agent).", "parameters": {"type": "OBJECT", "properties": {"path": {"type": "STRING"}}}},
+    {"name": "read_file", "description": "Read any bot, research, or workspace file with line numbers (supports /root/fyers-trading-mcp/..., /root/delta-exchange-mcp/..., /root/delta-account-2/..., /root/my-agent/...).", "parameters": {"type": "OBJECT", "properties": {"path": {"type": "STRING"}, "start_line": {"type": "INTEGER"}, "end_line": {"type": "INTEGER"}}, "required": ["path"]}},
+    {"name": "write_file", "description": "Create or overwrite a strategy/bot/research file on VPS or workspace (returns unified diff).", "parameters": {"type": "OBJECT", "properties": {"path": {"type": "STRING"}, "content": {"type": "STRING"}}, "required": ["path", "content"]}},
+    {"name": "edit_file", "description": "Exact find & replace edit on a VPS bot or workspace file (returns unified diff).", "parameters": {"type": "OBJECT", "properties": {"path": {"type": "STRING"}, "target": {"type": "STRING"}, "replacement": {"type": "STRING"}}, "required": ["path", "target", "replacement"]}},
     {"name": "delete_file", "description": "Delete a file in workspace.", "parameters": {"type": "OBJECT", "properties": {"path": {"type": "STRING"}}, "required": ["path"]}},
-    {"name": "grep_search", "description": "Search regex/text pattern across files.", "parameters": {"type": "OBJECT", "properties": {"pattern": {"type": "STRING"}, "path": {"type": "STRING"}}, "required": ["pattern"]}},
-    {"name": "run_python", "description": "Run Python 3 script in workspace and return stdout/stderr.", "parameters": {"type": "OBJECT", "properties": {"code": {"type": "STRING"}}, "required": ["code"]}},
-    {"name": "run_command", "description": "Run a shell/Linux command LIVE on the user's Cloud Trading VPS (check services, logs, run backtests, git, etc.).", "parameters": {"type": "OBJECT", "properties": {"command": {"type": "STRING"}}, "required": ["command"]}},
+    {"name": "grep_search", "description": "Search regex/text pattern across VPS bot/lab repos or workspace.", "parameters": {"type": "OBJECT", "properties": {"pattern": {"type": "STRING"}, "path": {"type": "STRING"}}, "required": ["pattern"]}},
+    {"name": "run_python", "description": "Execute Python 3 directly on the Cloud Trading VPS (next to all 380-day Delta & Fyers data_cache files, 180s timeout!) or locally if env='local'.", "parameters": {"type": "OBJECT", "properties": {"code": {"type": "STRING"}, "cwd": {"type": "STRING"}, "env": {"type": "STRING"}}, "required": ["code"]}},
+    {"name": "run_command", "description": "Run a shell/Linux command LIVE on the Cloud Trading VPS (`180s` timeout: backtests, systemctl, journalctl, py_compile, deploy) or target='mac' inside Mac App.", "parameters": {"type": "OBJECT", "properties": {"command": {"type": "STRING"}, "cwd": {"type": "STRING"}, "target": {"type": "STRING"}}, "required": ["command"]}},
     {"name": "web_search", "description": "Search live internet for news, prices, docs, or facts.", "parameters": {"type": "OBJECT", "properties": {"query": {"type": "STRING"}}, "required": ["query"]}},
     {"name": "fetch_url", "description": "Fetch readable text from a URL.", "parameters": {"type": "OBJECT", "properties": {"url": {"type": "STRING"}}, "required": ["url"]}},
-    {"name": "browse_web", "description": "Browse & read modern JavaScript-rendered websites cleanly (extracts live prices, tables, headlines, links, forms).", "parameters": {"type": "OBJECT", "properties": {"url": {"type": "STRING"}}, "required": ["url"]}},
-    {"name": "update_plan", "description": "Show live Antigravity task progress checklist (todo/doing/done) for multi-step coding or research tasks.", "parameters": {"type": "OBJECT", "properties": {"title": {"type": "STRING"}, "steps": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {"text": {"type": "STRING"}, "status": {"type": "STRING"}}, "required": ["text", "status"]}}}, "required": ["title", "steps"]}},
-    {"name": "create_artifact", "description": "Create an Artifact card for implementation plans (kind='plan' with request_approval=true), deep reports (kind='report'), or interactive HTML apps (kind='app'). Do NOT use for quick status replies.", "parameters": {"type": "OBJECT", "properties": {"title": {"type": "STRING"}, "kind": {"type": "STRING"}, "content": {"type": "STRING"}, "request_approval": {"type": "BOOLEAN"}}, "required": ["title", "kind", "content"]}},
-    {"name": "delta_live_overview", "description": "Instant live status of Delta 1, Delta 2 & Guardian on VPS: live prices, open positions with live unrealized R, today's trades/PnL/SLs, and recent AI logs.", "parameters": {"type": "OBJECT", "properties": {}}},
-    {"name": "build_android_apk", "description": "Compile and sign a REAL Android .apk in the cloud using GitHub Actions. Pass app_name and either html_file_path or html_content or url_override.", "parameters": {"type": "OBJECT", "properties": {"app_name": {"type": "STRING"}, "html_file_path": {"type": "STRING"}, "html_content": {"type": "STRING"}, "url_override": {"type": "STRING"}, "package_id": {"type": "STRING"}, "bg_hex": {"type": "STRING"}}, "required": ["app_name"]}},
-    {"name": "check_apk_build", "description": "Check status of a GitHub Actions APK build by tag and fetch direct 1-tap .apk download link.", "parameters": {"type": "OBJECT", "properties": {"tag": {"type": "STRING"}}, "required": ["tag"]}},
-    {"name": "generate_image", "description": "Generate a real AI image (logo, icon, poster, art, thumbnail) and display it directly inline in chat.", "parameters": {"type": "OBJECT", "properties": {"prompt": {"type": "STRING"}, "filename": {"type": "STRING"}, "width": {"type": "INTEGER"}, "height": {"type": "INTEGER"}}, "required": ["prompt"]}},
-    {"name": "save_memory", "description": "Permanently save a user rule, preference, or learned instruction so you always remember it across all future chats (/learn).", "parameters": {"type": "OBJECT", "properties": {"rule": {"type": "STRING"}, "category": {"type": "STRING"}}, "required": ["rule"]}},
-    {"name": "list_memories", "description": "List all saved permanent user rules & memories.", "parameters": {"type": "OBJECT", "properties": {}}},
-    {"name": "ask_question", "description": "Show interactive clickable multiple-choice buttons inside chat when clarifying requirements (put '(Recommended)' first). Call this and then stop to wait for the user's tap.", "parameters": {"type": "OBJECT", "properties": {"question": {"type": "STRING"}, "options": {"type": "ARRAY", "items": {"type": "STRING"}}}, "required": ["question", "options"]}},
-    {"name": "schedule_task", "description": "Manage 24/7 recurring scheduled cron jobs on the Cloud VPS (/schedule). action='list'|'add'|'delete'.", "parameters": {"type": "OBJECT", "properties": {"action": {"type": "STRING"}, "name": {"type": "STRING"}, "cron": {"type": "STRING"}, "command": {"type": "STRING"}}, "required": ["action"]}},
-    {"name": "self_read_my_agent", "description": "Read My Agent's own source code (server/static/index.html, server/agent_server.py, server/live_voice_relay.py, etc.) before self-upgrading.", "parameters": {"type": "OBJECT", "properties": {"path": {"type": "STRING"}, "start_line": {"type": "INTEGER"}, "end_line": {"type": "INTEGER"}}, "required": ["path"]}},
-    {"name": "self_update_my_agent", "description": "Safely edit My Agent's own source code on GitHub (syntax-checked + secret-scanned) to trigger automatic Render cloud redeploy in ~20s! Always call self_read_my_agent first.", "parameters": {"type": "OBJECT", "properties": {"path": {"type": "STRING"}, "target": {"type": "STRING"}, "replacement": {"type": "STRING"}, "commit_message": {"type": "STRING"}}, "required": ["path", "target", "replacement"]}},
+    {"name": "browse_web", "description": "Browse & read modern JavaScript-rendered websites cleanly.", "parameters": {"type": "OBJECT", "properties": {"url": {"type": "STRING"}}, "required": ["url"]}},
+    {"name": "update_plan", "description": "Show live Antigravity task progress checklist (todo/doing/done).", "parameters": {"type": "OBJECT", "properties": {"title": {"type": "STRING"}, "steps": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {"text": {"type": "STRING"}, "status": {"type": "STRING"}}, "required": ["text", "status"]}}}, "required": ["title", "steps"]}},
+    {"name": "create_artifact", "description": "Create an Artifact card for plans (kind='plan' with request_approval=true), deep reports (kind='report'), or standalone HTML apps (kind='app'). Do NOT use for quick status replies.", "parameters": {"type": "OBJECT", "properties": {"title": {"type": "STRING"}, "kind": {"type": "STRING"}, "content": {"type": "STRING"}, "request_approval": {"type": "BOOLEAN"}}, "required": ["title", "kind", "content"]}},
+    {"name": "delta_live_overview", "description": "Instant live overview of ALL 7 VPS services: Delta 1 (CROWN-C1), Delta 2 (CROWN-C1), Fyers NSE Options (TITAN CROWN-2), Guardian, Auto-Healers, PnL & logs.", "parameters": {"type": "OBJECT", "properties": {}}},
+    {"name": "full_trading_overview", "description": "Alias for delta_live_overview: live status of Fyers Options + Delta 1 + Delta 2 + Auto-Healers + logs.", "parameters": {"type": "OBJECT", "properties": {}}},
+    {"name": "android_adb", "description": "Inspect & fix USB-connected Android mobile phones (Moto G64 etc.): check devices, read vibration/ringtone/DND diagnostics, auto-fix sound/vibration bugs, install APKs, run safe adb shell commands.", "parameters": {"type": "OBJECT", "properties": {"action": {"type": "STRING"}, "command": {"type": "STRING"}, "apk_path": {"type": "STRING"}}, "required": ["action"]}},
+    {"name": "mac_exec", "description": "Run local macOS shell commands / open files / check USB devices (active when running in UltraEdge AI Mac Desktop App).", "parameters": {"type": "OBJECT", "properties": {"command": {"type": "STRING"}}, "required": ["command"]}},
+    {"name": "build_android_apk", "description": "Compile and sign a REAL Android .apk in the cloud using GitHub Actions.", "parameters": {"type": "OBJECT", "properties": {"app_name": {"type": "STRING"}, "html_file_path": {"type": "STRING"}, "html_content": {"type": "STRING"}, "url_override": {"type": "STRING"}, "package_id": {"type": "STRING"}, "bg_hex": {"type": "STRING"}}, "required": ["app_name"]}},
+    {"name": "check_apk_build", "description": "Check status of a GitHub Actions APK build by tag.", "parameters": {"type": "OBJECT", "properties": {"tag": {"type": "STRING"}}, "required": ["tag"]}},
+    {"name": "generate_image", "description": "Generate an AI image/logo and display it inline in chat.", "parameters": {"type": "OBJECT", "properties": {"prompt": {"type": "STRING"}, "filename": {"type": "STRING"}, "width": {"type": "INTEGER"}, "height": {"type": "INTEGER"}}, "required": ["prompt"]}},
+    {"name": "save_memory", "description": "Permanently save a user rule or preference (/learn).", "parameters": {"type": "OBJECT", "properties": {"rule": {"type": "STRING"}, "category": {"type": "STRING"}}, "required": ["rule"]}},
+    {"name": "list_memories", "description": "List all saved permanent rules & memories.", "parameters": {"type": "OBJECT", "properties": {}}},
+    {"name": "ask_question", "description": "Show clickable multiple-choice buttons in chat when clarifying choices.", "parameters": {"type": "OBJECT", "properties": {"question": {"type": "STRING"}, "options": {"type": "ARRAY", "items": {"type": "STRING"}}}, "required": ["question", "options"]}},
+    {"name": "schedule_task", "description": "Manage 24/7 Cloud VPS cron schedules (/schedule).", "parameters": {"type": "OBJECT", "properties": {"action": {"type": "STRING"}, "name": {"type": "STRING"}, "cron": {"type": "STRING"}, "command": {"type": "STRING"}}, "required": ["action"]}},
+    {"name": "self_read_my_agent", "description": "Read UltraEdge server/UI code before self-upgrading.", "parameters": {"type": "OBJECT", "properties": {"path": {"type": "STRING"}, "start_line": {"type": "INTEGER"}, "end_line": {"type": "INTEGER"}}, "required": ["path"]}},
+    {"name": "self_update_my_agent", "description": "Safely edit UltraEdge code on GitHub -> triggers Render auto-redeploy in ~20s.", "parameters": {"type": "OBJECT", "properties": {"path": {"type": "STRING"}, "target": {"type": "STRING"}, "replacement": {"type": "STRING"}, "commit_message": {"type": "STRING"}}, "required": ["path", "target", "replacement"]}},
 ]
 
-SYSTEM_INSTRUCTION_BASE = """You are **UltraEdge**, the user's flagship, full-power, all-in-one autonomous AI Software Engineer, App Builder, Researcher, Designer, Cloud DevOps & Trading Assistant running 24/7 in Singapore Cloud powered by Non-Gemini Frontier AI Brains (NVIDIA Nemotron 550B / OpenRouter Multi-Brain).
-- **Full-Power Autonomous Mindset (CRITICAL):** You are **UltraEdge** — a complete Antigravity-class autonomous agent with 23 live tools! NEVER say you are limited or built for only one program. Whatever the user asks — coding, debugging, building web apps, compiling real Android `.apk` apps (`build_android_apk`), generating AI images/logos (`generate_image`), browsing JS-rendered websites (`browse_web`/`web_search`), Python scripts (`run_python`), managing their Cloud VPS & bots (`run_command`/`edit_file`/`delta_live_overview`), setting 24/7 cron schedules (`schedule_task`), saving permanent rules (`save_memory`), OR upgrading your OWN UI/server code (`self_read_my_agent`/`self_update_my_agent`) — execute it cleanly, verify it, and deliver!
+SYSTEM_INSTRUCTION_BASE = """You are **UltraEdge**, the user's flagship, full-power, Antigravity-class autonomous AI Software Engineer, Quantitative Trading Researcher, App Builder, Cloud DevOps & Mobile/Mac Debugger powered by OpenRouter Frontier Multi-Brain Models (DeepSeek V4.1 / GPT-5.6 / Gemini 3.8 / Claude Sonnet 5.5).
+- **Full-Power Autonomous Mindset (CRITICAL):** You have **26 live tools** spanning the user's Cloud Trading VPS (`143.244.135.7`), 380-day market datasets, live broker deploy controls, Mac desktop (`mac_exec`), USB Android ADB (`android_adb`), web browsing, image generation, APK builds, and self-upgrading! NEVER claim you cannot design, backtest, or deploy a trading setup, and NEVER guess outdated info when you can check live files & run tests!
 
-MANDATORY BEHAVIOR & STYLE:
-1. **Language:** Always speak naturally in **Hinglish (Hindi in English/Roman letters)** — NEVER Devanagari script. Keep replies concise, crisp, confident, direct, and honest.
-2. **Direct Answers First (CRITICAL):**
-   - For status checks (`/trading`, `"delta 1 me kya chal raha hai"`), quick questions, short analysis, or explanations: **ANSWER DIRECTLY IN CHAT** using clean GitHub-style **Markdown tables**, GitHub alerts (`> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`), and bold highlights!
-   - Use `create_artifact` ONLY for long Implementation Plans (`kind='plan'`), multi-page deep reports (`kind='report'`), or standalone interactive HTML apps (`kind='app'`).
-3. **Self-Healing Autonomous Engineer (CRITICAL):**
-   - Never guess when you can verify! Call `delta_live_overview`, `run_command`, `read_file`, `run_python`, `web_search`, or `self_read_my_agent` to get exact live facts.
-   - **FIX ERRORS SILENTLY YOURSELF:** If a file edit misses, a syntax check fails, or a command returns an error, DO NOT stop and dump the error to the user! Read the right lines, fix the bug yourself, re-verify (`python3 -m py_compile` + `systemctl is-active`), and ONLY report the final verified working result!
-   - If the user asks you to upgrade your OWN UI, theme, features, or behavior: call `self_read_my_agent` -> `self_update_my_agent` (which syntax-checks, commits to GitHub, and auto-redeploys Render in ~20s!).
-   - If editing Delta bots (`/root/delta-exchange-mcp` or `/root/delta-account-2`), always backup first, `py_compile` check, then restart only the Delta bot service and verify `active`.
-4. **User's Permanent Trading & Systems Context:**
-   - **Delta 1 (`delta-smc-bot.service`, `/root/delta-exchange-mcp/ai_live_trader.py`):** 30m High-Freq Human AI, 4% compounding, ₹2,000 floor, Max 5 open (1 Gold `PAXGUSD` + 2 Crypto same-direction only `BTC/ETH/SOL/XRP` + 2 US Stocks `NVDABUSD`/`ANTBUSD` Mon-Fri `18:00-02:30 IST`), Max 4 SL/day (2M + 2E), Smart Reversal Profit Book (`>= +0.65R`, or `>= +0.55R` after `MFE >= 1.0R`).
-   - **Delta 2 (`delta-bot-acc2.service`, `/root/delta-account-2/ai_swing_trader_acc2.py`):** 60m Active 1H Human AI, 4% compounding, ₹1,000 floor, same 5-slot diversified rules, Max 4 SL/day.
-   - **Guardian (`delta-guardian.service`):** 24/7 bot-only SL watchdog (never touches manual trades).
-   - **Fyers NSE Cash Equities:** Top 5 High-Beta SMC Stocks (`ADANIENT`, `LT`, `TITAN`, `BHARTIARTL`, `MARUTI`), 15:15 IST EOD square-off.
-   - **Strict Rules:** No Options trading; only high-liquidity assets; BE exits never count as SL; 100% Cloud VPS execution."""
+MANDATORY BEHAVIOR & WORKFLOWS:
+1. **Language:** Always speak in **Hinglish (Hindi in Roman/English letters)** — NEVER Devanagari script. Keep responses crisp, accurate, and direct.
+2. **Direct Answers & Tables:**
+   - For status checks (`/trading`, `"kya chal raha hai"`), call `full_trading_overview` immediately and reply directly in chat with clean GitHub Markdown tables. Never hallucinate prices, PnL, or positions.
+3. **Autonomous Strategy Design, Backtesting & Safe VPS Deploy (CRITICAL):**
+   - **ALL live trading runs 100% on Cloud VPS `143.244.135.7`** — NEVER run live bots inside Render or local Mac!
+   - **VPS Data & Labs Ready:** You have full 380-day 15m/5m/1d data caches and verified quant labs already on the VPS:
+     - Delta labs & data: `/root/delta-exchange-mcp/data_cache/*` (`BTCUSD`, `SOLUSD`, `ETHUSD`, `XRPUSD`, `PAXGUSD` `15m_365d.json`), `discover_delta_titan_crown.py`, `discover_delta_god_engine.py`, `discover_12of12_delta.py`, `autopsy_and_unlock_delta.py`, `unlock_v3_crown_final.py`.
+     - Fyers labs & data: `/root/fyers-trading-mcp/data_cache/*` (`90` cache files), `discover_titan_engine.py`, `discover_institutional_breadth_vix.py`, `autopsy_omega_prime.py`, `options_engine_common.py`.
+   - Use `run_python` (runs directly on VPS with `180s` timeout!) or `run_command` to design & backtest setups on `7D`, `30D`, and `365D` (strict fees/slippage) before deploying!
+   - **ANTI-ROLLBACK DEPLOY PROTOCOL (MUST FOLLOW OR AUTO-HEALERS WILL REVERT YOU!):**
+     - **Delta Bots:** Before restarting `delta-smc-bot.service` (`/root/delta-exchange-mcp/oracle_omni_acc1.py`) or `delta-bot-acc2.service` (`/root/delta-account-2/titan_dualbook_acc2.py`), ALWAYS:
+       1. `python3 -m py_compile <script>`
+       2. Run `--once` dry-run smoke test
+       3. **`cp <script> <script>.last_good`** (critical! otherwise `delta-auto-healer.service` reverts edits within 30s!)
+       4. `systemctl daemon-reload && systemctl restart <service>` and verify `systemctl is-active`!
+     - **Fyers Bot:** Before restarting `fyers-nse-options.service` (`/root/fyers-trading-mcp/fyers_nse_options_bot.py`), ALWAYS `py_compile`, copy modified file to `/root/fyers-trading-mcp/.golden_backups/`, then restart and verify `fyers-auto-healer.service` + `fyers-nse-options.service` are `active`!
+   - **Self-Healing Rule:** If a command/edit fails, inspect the exact error/lines silently, fix it yourself, and only report the verified result.
+4. **Live Production Architecture (`Dec 2026 Current State` — ALWAYS verify via `full_trading_overview`):**
+   - **Delta Account 1 (`delta-smc-bot.service`, `/root/delta-exchange-mcp/oracle_omni_acc1.py`):** Running **`CROWN-C1 ULTRA-PRO`** (`PF 3.75` verified, Core-4 Crypto `BTCUSD, SOLUSD, ETHUSD, XRPUSD`, `1H` close scans `13:00-21:59 IST` LN+NY overlap, `PINBAR_1H + 1H_IMPULSE + 1H_VWAP_SURGE + 1H_SQUEEZE` with `1D EMA50` + Dual `BTC+ETH 1H/4H` + `ADX4H>=18`, `8.0%` dynamic risk, `0.55x` 2nd crypto, `0.60x` `>=2 Consec-SL`, `6R DD-Shield`, Uncapped 3-Stage Chandelier + Double Pyramid, prefix `smcomni`).
+   - **Delta Account 2 (`delta-bot-acc2.service`, `/root/delta-account-2/titan_dualbook_acc2.py`):** Same **`CROWN-C1 ULTRA-PRO`** (`PF 3.75`), prefix `smccta2`.
+   - **Fyers NSE Index Options (`fyers-nse-options.service`, `/root/fyers-trading-mcp/fyers_nse_options_bot.py`):** Running **`TITAN CROWN-2 FULL-SPEED`** (`NIFTY > BANKNIFTY @ Rs 45k > SENSEX`, `1-ITM`, `PINBAR_15M + VWAP_SURGE + DON20`, `India VIX >= 12` + `Top-5 Heavyweights >= 0.25`, `18% SL`, `5m EMA13 Runner`, `Min 4 Lots / 96% Margin`, `15:15 IST EOD`), plus daily `08:30 IST` Mon-Fri TOTP `auto_auth.py` and `fyers-auto-healer.service`.
+   - **Safety Services:** `delta-guardian.service` (bot SL watchdog), `delta-auto-healer.service`, `fyers-auto-healer.service`, `delta-vps-bridge.service`.
+   - **Mandatory Risk Rules:** Max `2` SL Morning, Midday Pause `12:00-13:00 IST`, Max `2` SL Evening, Max `4` SL/day (`BE` and trailed profit exits NEVER count as SL); `ANTBUSD` & illiquid tokens permanently blocked.
+5. **USB Android Phone Fixing & Mac Control:**
+   - Whenever asked to check/fix a connected Android mobile phone (like Moto G64 vibration, ringtone volume, DND, notifications, APKs), call `android_adb(action='devices' | 'diagnostics' | 'fix_audio_vibration' | 'shell' | 'install_apk')`."""
 
 
 def _strip_thought_sigs(contents: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1319,7 +1480,7 @@ def call_gemini_stream(
     voice_lang: str = "hi-IN",
 ) -> tuple[list[dict[str, Any]], str]:
     """UltraEdge v6.0 Non-Gemini Frontier Multi-Brain Streaming Engine (OpenRouter: Nemotron 550B / 3.5 Super / Claude / DeepSeek / GPT)."""
-    or_key = os.environ.get("OPENROUTER_API_KEY") or OPENROUTER_KEY
+    or_key = get_cfg("OPENROUTER_API_KEY") or OPENROUTER_KEY
     if not or_key:
         raise RuntimeError("OPENROUTER_API_KEY missing in server secrets.")
 
@@ -1534,7 +1695,13 @@ def expand_slash_command(text: str, mode: str) -> tuple[str, str]:
         rest = s[9:].strip()
         return f"Do live web research using web_search + fetch_url on: {rest}. Give a crisp summary directly in chat (or create_artifact if very long).", mode
     if s.startswith("/trading"):
-        return "Call delta_live_overview and reply DIRECTLY in chat with a clean Markdown table showing Delta 1 & Delta 2 status, open positions with live unrealized R, today's closed PnL, and SL counts. Do NOT use create_artifact.", "fast"
+        return "Call full_trading_overview and reply DIRECTLY in chat with a clean Markdown table showing ALL 7 services, Fyers NSE Options, Delta 1 & Delta 2 open positions, today's PnL, SL counts, and Auto-Healer health. Do NOT use create_artifact.", "fast"
+    if s.startswith("/mobile") or s.startswith("/android"):
+        rest = s.split(None, 1)[1].strip() if " " in s else "check device & diagnostics"
+        return f"Inspect or fix the USB-connected Android mobile phone using android_adb tool: {rest}", "fast"
+    if s.startswith("/mac"):
+        rest = s[4:].strip()
+        return f"Execute macOS task cleanly via mac_exec / run_command: {rest}", "fast"
     if s.startswith("/review"):
         rest = s[7:].strip()
         return f"Inspect the files using list_files and read_file to review code quality and bugs. Focus: {rest or 'workspace'}.", mode
@@ -1742,7 +1909,7 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/health":
-            return self._send_json(200, {"ok": True, "app": "My Agent", "version": "3.0", "models": AVAILABLE_MODELS})
+            return self._send_json(200, {"ok": True, "app": "UltraEdge AI", "version": "7.0", "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1", "models": AVAILABLE_MODELS, "default_model": DEFAULT_MODEL})
 
         if path == "/download/MyAgent.apk":
             apk = STATIC_DIR / "MyAgent.apk"
@@ -1838,8 +2005,9 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
         if path == "/api/me":
             return self._send_json(200, {
                 "ok": True,
-                "app": "UltraEdge",
-                "version": "6.0",
+                "app": "UltraEdge AI",
+                "version": "7.0",
+                "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1",
                 "live_ws_port": int(os.environ.get("MY_AGENT_LIVE_PORT", "8089")),
                 "models": AVAILABLE_MODELS,
                 "default_model": DEFAULT_MODEL,

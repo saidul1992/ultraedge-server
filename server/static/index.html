@@ -624,7 +624,9 @@ let ATTACH_B64 = null, ATTACH_MIME = null;
 let CUR_DIR = "", EDIT_PATH = "";
 
 const SLASH = [
-  { cmd: "/trading", desc: "Delta 1 & 2 live positions, PnL & SLs" },
+  { cmd: "/trading", desc: "Delta 1 & 2 + Fyers Options live status" },
+  { cmd: "/mobile", desc: "Inspect & fix USB connected Android phone" },
+  { cmd: "/mac", desc: "Run Mac automation & system tools" },
   { cmd: "/plan", desc: "Implementation Plan with Proceed approval" },
   { cmd: "/goal", desc: "Autonomous Goal Mode (up to 20 verified steps)" },
   { cmd: "/boost", desc: "Deep Thinking & multi-perspective analysis" },
@@ -632,10 +634,10 @@ const SLASH = [
   { cmd: "/learn", desc: "Save permanent rule/preference to Memory" },
   { cmd: "/schedule", desc: "Manage 24/7 Cloud VPS cron automations" },
   { cmd: "/apk", desc: "Build & sign a real Android .apk in cloud" },
-  { cmd: "/code", desc: "Build, edit & verify code in workspace" },
+  { cmd: "/code", desc: "Build, backtest & deploy code on VPS" },
   { cmd: "/research", desc: "Live web search & crisp summary" },
   { cmd: "/terminal", desc: "Run live command on Cloud Trading VPS" },
-  { cmd: "/review", desc: "Review workspace or Delta bot files" },
+  { cmd: "/review", desc: "Review Delta & Fyers bot files" },
 ];
 
 const $ = (id) => document.getElementById(id);
@@ -897,11 +899,11 @@ function renderWelcome() {
         </svg>
       </div>
       <h2>${greet} · UltraEdge</h2>
-      <p>Non-Gemini 550B Frontier AI · Singapore Cloud · Full VPS, Web, APK &amp; Voice Control.</p>
+      <p>Antigravity-Power AI · DeepSeek V4.1 / Claude 5.5 · Full VPS (Delta + Fyers), Mac &amp; USB Mobile Control.</p>
       <div class="sug-wrap">
-        <button class="sug-pill" onclick="quickAsk('/trading')">Delta 1 &amp; 2 live status</button>
-        <button class="sug-pill" onclick="quickAsk('/image futuristic neon blue trading bot logo')">Generate AI logo</button>
-        <button class="sug-pill" onclick="quickAsk('/apk dark calculator app')">Build Android APK</button>
+        <button class="sug-pill" onclick="quickAsk('/trading')">Delta 1 &amp; 2 + Fyers Live Status</button>
+        <button class="sug-pill" onclick="quickAsk('/mobile diagnostics')">Check Connected Android Phone</button>
+        <button class="sug-pill" onclick="quickAsk('/goal Run 1Y Delta/Fyers backtest & analyze')">Run 1Y Strategy Backtest</button>
         <button class="sug-pill" onclick="quickAsk('/schedule')">24/7 VPS Schedules</button>
       </div>
     </div>`;
