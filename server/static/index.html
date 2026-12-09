@@ -147,16 +147,15 @@
   }
   .thought-row.open .thought-content { display: block; }
 
-  /* Compact Antigravity Tool Step Progress Group */
-  .steps-group {
-    border-radius: 9px; background: rgba(255,255,255,0.025); border: 1px solid var(--border);
-    overflow: hidden; font-size: 12px;
-  }
+  /* Compact Antigravity Tool Step Progress Group (Borderless when collapsed) */
+  .steps-group { overflow: hidden; font-size: 12px; }
+  .steps-group.open { border-radius: 9px; background: rgba(255,255,255,0.025); border: 1px solid var(--border); }
   .steps-group-hdr {
-    padding: 6px 10px; display: flex; align-items: center; justify-content: space-between;
-    gap: 8px; cursor: pointer; user-select: none; color: var(--muted); font-size: 12px;
+    padding: 3px 2px; display: inline-flex; align-items: center;
+    gap: 6px; cursor: pointer; user-select: none; color: var(--muted); font-size: 12.5px;
   }
-  .steps-group-hdr:hover { color: var(--text-2); background: rgba(255,255,255,0.02); }
+  .steps-group.open .steps-group-hdr { display: flex; justify-content: space-between; padding: 6px 10px; }
+  .steps-group-hdr:hover { color: var(--text-2); }
   .steps-group-body { display: none; border-top: 1px solid var(--border); padding: 4px 6px; }
   .steps-group.open .steps-group-body { display: flex; flex-direction: column; gap: 2px; max-height: 280px; overflow-y: auto; }
   .steps-list { display: flex; flex-direction: column; gap: 3px; }
@@ -514,18 +513,33 @@
   <!-- LEFT SIDEBAR: CONVERSATIONS & NAV (Antigravity Exact Style) -->
   <aside class="drawer left" id="histDrawer">
     <div class="sb-nav" style="padding-top:10px;">
-      <div style="display:flex;align-items:center;justify-content:space-between;padding:0 4px 6px;">
-        <button class="sb-link" id="drawerNewBtn" style="font-weight:500;color:var(--text);padding:6px 8px;"><span>＋</span><span>New Conversation</span></button>
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:0 4px 4px;">
+        <button class="sb-link" id="drawerNewBtn" style="font-weight:500;color:var(--text);padding:6px 8px;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span>New Conversation</span>
+        </button>
         <button class="t-icon drawer-close-btn" onclick="closeDrawers()">✕</button>
       </div>
-      <button class="sb-link" onclick="quickAsk('/schedule'); if(window.innerWidth<960)closeDrawers();"><span>🕒</span><span>Automations</span></button>
-      <button class="sb-link" onclick="openWsTab('mem')"><span>🎛</span><span>Customizations</span></button>
-      <button class="sb-link" onclick="openWsTab('arts')"><span>📄</span><span>Artifacts</span></button>
+      <button class="sb-link" onclick="quickAsk('/schedule'); if(window.innerWidth<960)closeDrawers();">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
+        <span>Automations</span>
+      </button>
+      <button class="sb-link" onclick="openWsTab('mem')">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+        <span>Customizations</span>
+      </button>
+      <button class="sb-link" onclick="openWsTab('arts')">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        <span>Artifacts</span>
+      </button>
     </div>
     <div class="sb-sec">Conversations</div>
     <div class="list-pad" id="convList"></div>
     <div style="padding:8px 10px;border-top:1px solid var(--border);">
-      <button class="sb-link" id="logoutBtn" style="color:var(--muted);padding:6px 8px;"><span>⚙️</span><span>Lock / Settings</span></button>
+      <button class="sb-link" id="logoutBtn" style="color:var(--muted);padding:6px 8px;">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>Lock / Settings</span>
+      </button>
     </div>
   </aside>
 
@@ -1006,10 +1020,10 @@ function renderWelcome() {
       <h2>Antigravity · UltraEdge</h2>
       <p>Full-Power Autonomous AI — Delta 1 &amp; 2, Fyers Options, Mac GUI, Chrome Browser, Parallel Teamwork &amp; USB ADB.</p>
       <div class="sug-wrap">
-        <button class="sug-pill" onclick="quickAsk('/trading')">📊 Live Trading Status</button>
-        <button class="sug-pill" onclick="quickAsk('/gui')">🖥️ Inspect Mac Screen</button>
-        <button class="sug-pill" onclick="quickAsk('/teamwork ')">🤖 Parallel Teamwork</button>
-        <button class="sug-pill" onclick="quickAsk('/mobile diagnostics')">📱 USB Mobile Fix</button>
+        <button class="sug-pill" onclick="quickAsk('/trading')">Live Trading Status</button>
+        <button class="sug-pill" onclick="quickAsk('/gui')">Inspect Mac Screen</button>
+        <button class="sug-pill" onclick="quickAsk('/teamwork ')">Parallel Teamwork</button>
+        <button class="sug-pill" onclick="quickAsk('/mobile diagnostics')">USB Mobile Fix</button>
       </div>
     </div>`;
 }
@@ -1225,16 +1239,16 @@ window.loadOverview = async () => {
     ).join("");
     list.innerHTML = `
       <div class="ov-card">
-        <div class="ov-hdr"><span>⚡ Background Services</span><span style="color:var(--muted);font-size:11px;">${Object.keys(svcs).length}</span></div>
+        <div class="ov-hdr"><span>Background Services</span><span style="color:var(--muted);font-size:11px;">${Object.keys(svcs).length}</span></div>
         ${svcRows || '<div style="color:var(--muted);">No data</div>'}
       </div>
       <div class="ov-card">
-        <div class="ov-hdr"><span>📈 Delta 1 &amp; 2</span><span style="color:var(--accent);font-size:11px;">CROWN-C1</span></div>
+        <div class="ov-hdr"><span>Delta 1 &amp; 2</span><span style="color:var(--muted);font-size:11px;">CROWN-C1</span></div>
         <div class="ov-svc"><span>Delta 1 (Today)</span><span>Open: ${(d1.open_positions||[]).length} · ₹${d1.today_closed_pnl_inr||0}</span></div>
         <div class="ov-svc"><span>Delta 2 (Today)</span><span>Open: ${(d2.open_positions||[]).length} · ₹${d2.today_closed_pnl_inr||0}</span></div>
       </div>
       <div class="ov-card">
-        <div class="ov-hdr"><span>🇮🇳 Fyers Options</span><span style="color:var(--accent);font-size:11px;">TITAN-2</span></div>
+        <div class="ov-hdr"><span>Fyers Options</span><span style="color:var(--muted);font-size:11px;">TITAN-2</span></div>
         <div class="ov-svc"><span>NSE Index Options</span><span>Open: ${Object.keys(fy.open_positions||{}).length} · Closed: ${fy.today_closed_count||0}</span></div>
       </div>`;
   } catch (e) {
