@@ -1513,7 +1513,7 @@ $("optCamera").onclick = () => { $("attachMenu").classList.remove("show"); $("ca
 $("optGallery").onclick = () => { $("attachMenu").classList.remove("show"); $("imgInput").click(); };
 document.addEventListener("click", (e) => { if (!e.target.closest(".attach-wrap")) $("attachMenu").classList.remove("show"); });
 $("imgRmBtn").onclick = clearAttach;
-$("imgInput").onchange = (e) => {
+const handleImgPick = (e) => {
   const f = e.target.files && e.target.files[0]; if (!f) return;
   const rd = new FileReader();
   rd.onload = () => {
@@ -1529,7 +1529,10 @@ $("imgInput").onchange = (e) => {
     img.src = rd.result;
   };
   rd.readAsDataURL(f);
+  e.target.value = "";
 };
+$("imgInput").onchange = handleImgPick;
+$("camInput").onchange = handleImgPick;
 
 let REC = null;
 $("micBtn").onclick = () => {
