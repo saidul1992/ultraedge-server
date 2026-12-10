@@ -44,7 +44,7 @@ from typing import Any
 IST = timezone(timedelta(hours=5, minutes=30))
 APP_DIR = Path(__file__).resolve().parent
 STATIC_DIR = APP_DIR / "static"
-UI_VERSION = "9.9.4"
+UI_VERSION = "9.9.5"
 
 _MAC_ENV_PATH = Path.home() / ".ultraedge_mac.env"
 if _MAC_ENV_PATH.is_file():
@@ -2616,14 +2616,24 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
 
-        if path == "/favicon.ico":
+        if path in ("/favicon.ico", "/icon.png"):
+            ico = STATIC_DIR / "icon.png"
+            if ico.exists():
+                raw = ico.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Cache-Control", "public, max-age=3600")
+                self.end_headers()
+                self.wfile.write(raw)
+                return
             self.send_response(HTTPStatus.NO_CONTENT)
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
 
         if path == "/health":
-            return self._send_json(200, {"ok": True, "app": "UltraEdge AI", "version": "9.9.4", "ui_version": UI_VERSION, "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1", "live_voice_ws": _LIVE_VOICE_STARTED, "models": AVAILABLE_MODELS, "default_model": DEFAULT_MODEL})
+            return self._send_json(200, {"ok": True, "app": "UltraEdge AI", "version": "9.9.5", "ui_version": UI_VERSION, "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1", "live_voice_ws": _LIVE_VOICE_STARTED, "models": AVAILABLE_MODELS, "default_model": DEFAULT_MODEL})
 
         if path == "/api/ui-version":
             return self._send_json(200, {"ok": True, "ui_version": UI_VERSION})
