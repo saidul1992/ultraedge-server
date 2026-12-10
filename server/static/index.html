@@ -1860,6 +1860,7 @@ async function boot() {
   if (!r.ok) { TOKEN = ""; localStorage.removeItem("my_agent_token"); showLock(); return; }
   const d = await r.json();
   HAS_LIVE_WS = !!d.live_voice_ws;
+  if (d.live_ws_port) LIVE_WS_PORT = Number(d.live_ws_port) || 8089;
   if (d.mac_app) { document.documentElement.classList.add("mac-app"); document.body.classList.add("mac-app"); }
   if (window.AndroidVoice) {
     const ev = (typeof window.AndroidVoice.getEngineVersion === "function") ? Number(window.AndroidVoice.getEngineVersion() || 0) : 0;
@@ -2344,10 +2345,11 @@ function buildLiveWsUrl() {
   const lang = encodeURIComponent($("voiceLangSel").value || "hi-IN");
   const voice = encodeURIComponent($("voiceProfileSel").value || "Aoede");
   const cid = encodeURIComponent(CONV_ID || ""), tok = encodeURIComponent(TOKEN || "");
-  if (isHttps || !window.location.port || window.location.port !== "8088") {
-    return `${isHttps ? "wss:" : "ws:"}//${window.location.host}/ws/live?token=${tok}&lang=${lang}&voice=${voice}&conv_id=${cid}`;
+  const p = String(window.location.port || "");
+  if (!isHttps && (p === "8088" || p === "7878")) {
+    return `ws://${window.location.hostname || "127.0.0.1"}:${LIVE_WS_PORT}/ws/live?token=${tok}&lang=${lang}&voice=${voice}&conv_id=${cid}`;
   }
-  return `ws://${window.location.hostname || "cloud-server"}:${LIVE_WS_PORT}/ws/live?token=${tok}&lang=${lang}&voice=${voice}&conv_id=${cid}`;
+  return `${isHttps ? "wss:" : "ws:"}//${window.location.host}/ws/live?token=${tok}&lang=${lang}&voice=${voice}&conv_id=${cid}`;
 }
 function voiceReadyCaption(vl) {
   if (vl === "as-IN") return "কওক, মই লাইভ শুনি আছোঁ...";
