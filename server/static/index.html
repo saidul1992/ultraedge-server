@@ -774,7 +774,7 @@
 </div>
 
 <script>
-const UI_VERSION = "8.6.0";
+const UI_VERSION = "9.0.0";
 const API = window.location.origin;
 let TOKEN = localStorage.getItem("my_agent_token") || "";
 let CONV_ID = localStorage.getItem("my_agent_conv") || "";
@@ -1990,6 +1990,9 @@ window.__ueCheckUpdate = async (force = false) => {
     if (!r.ok) return;
     const d = await r.json();
     if (d.ui_version && d.ui_version !== UI_VERSION && !BUSY && !VOICE_ACTIVE) {
+      const lastR = Number(sessionStorage.getItem("ue_reload_ts") || "0");
+      if (now - lastR < 15000) return;
+      sessionStorage.setItem("ue_reload_ts", String(now));
       if (window.AndroidVoice && typeof window.AndroidVoice.hardReload === "function") {
         window.AndroidVoice.hardReload();
       } else {
