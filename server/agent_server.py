@@ -44,7 +44,7 @@ from typing import Any
 IST = timezone(timedelta(hours=5, minutes=30))
 APP_DIR = Path(__file__).resolve().parent
 STATIC_DIR = APP_DIR / "static"
-UI_VERSION = "9.9.1"
+UI_VERSION = "9.9.2"
 
 _MAC_ENV_PATH = Path.home() / ".ultraedge_mac.env"
 if _MAC_ENV_PATH.is_file():
@@ -2602,7 +2602,7 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/health":
-            return self._send_json(200, {"ok": True, "app": "UltraEdge AI", "version": "9.9.1", "ui_version": UI_VERSION, "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1", "live_voice_ws": _LIVE_VOICE_STARTED, "models": AVAILABLE_MODELS, "default_model": DEFAULT_MODEL})
+            return self._send_json(200, {"ok": True, "app": "UltraEdge AI", "version": "9.9.2", "ui_version": UI_VERSION, "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1", "live_voice_ws": _LIVE_VOICE_STARTED, "models": AVAILABLE_MODELS, "default_model": DEFAULT_MODEL})
 
         if path == "/api/ui-version":
             return self._send_json(200, {"ok": True, "ui_version": UI_VERSION})

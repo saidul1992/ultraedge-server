@@ -744,7 +744,7 @@
     </div>
 
     <div id="apkUpdateBar" style="display:none;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;background:rgba(56,189,248,.10);border-bottom:1px solid rgba(56,189,248,.24);font-size:12px;color:var(--text-hi);">
-      <span>⚡ Naya <b>UltraEdge v9.9.1 APK</b> ready (Native Camera + Voice Fix)</span>
+      <span>⚡ Naya <b>UltraEdge v9.9.2 APK</b> ready (Mac Icon + Camera + Voice Fix)</span>
       <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
         <a href="/download/UltraEdge.apk" target="_blank" style="padding:4px 10px;border-radius:7px;background:var(--accent);color:#06121f;font-weight:700;text-decoration:none;">Update APK</a>
         <button onclick="$('apkUpdateBar').style.display='none'" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;">✕</button>
@@ -939,9 +939,9 @@
     </div>
     <div id="camApkWrap" style="display:none;flex-direction:column;gap:12px;padding:18px;text-align:center;">
       <div style="font-size:14px;font-weight:600;color:var(--text-hi);">Native Camera ke liye UltraEdge APK Update Karein</div>
-      <div style="font-size:12.5px;color:var(--muted);line-height:1.5;">Aapke phone par abhi purana APK version chal raha hai jisme direct System Camera bridge nahi tha. <b>UltraEdge v9.9.1</b> install karte hi 1-click me Camera aur Voice dono seamlessly chalenge.</div>
+      <div style="font-size:12.5px;color:var(--muted);line-height:1.5;">Aapke phone par abhi purana APK version chal raha hai jisme direct System Camera bridge nahi tha. <b>UltraEdge v9.9.2</b> install karte hi 1-click me Camera, Voice aur naya Mac-style icon sab active ho jayega.</div>
       <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
-        <a id="camApkDlBtn" href="/download/UltraEdge.apk" target="_blank" style="display:block;padding:11px 16px;border-radius:10px;background:var(--accent);color:#06121f;font-weight:700;font-size:13.5px;text-decoration:none;">⚡ Download &amp; Install UltraEdge v9.9.1 APK</a>
+        <a id="camApkDlBtn" href="/download/UltraEdge.apk" target="_blank" style="display:block;padding:11px 16px;border-radius:10px;background:var(--accent);color:#06121f;font-weight:700;font-size:13.5px;text-decoration:none;">⚡ Download &amp; Install UltraEdge v9.9.2 APK</a>
         <button class="sm-btn" id="camPickerFallbackBtn" style="padding:10px 14px;font-size:13px;">🖼️ Abhi ke liye Photo Picker kholein</button>
       </div>
     </div>
@@ -985,7 +985,7 @@
 </div>
 
 <script>
-const UI_VERSION = "9.9.1";
+const UI_VERSION = "9.9.2";
 const API = window.location.origin;
 let TOKEN = localStorage.getItem("my_agent_token") || "";
 let CONV_ID = localStorage.getItem("my_agent_conv") || "";
@@ -1844,7 +1844,7 @@ async function boot() {
   if (d.mac_app) { document.documentElement.classList.add("mac-app"); document.body.classList.add("mac-app"); }
   if (window.AndroidVoice) {
     const ev = (typeof window.AndroidVoice.getEngineVersion === "function") ? Number(window.AndroidVoice.getEngineVersion() || 0) : 0;
-    if (ev < 991) $("apkUpdateBar").style.display = "flex";
+    if (ev < 992) $("apkUpdateBar").style.display = "flex";
   }
   ALL_MODELS = d.models || [];
   const sel = $("modelSelect"); sel.innerHTML = "";
