@@ -6,31 +6,32 @@
 <title>UltraEdge AI</title>
 <style>
   :root {
-    --bg: #141416;
-    --surface: #18181B;
-    --surface-2: #1B1B1F;
-    --card: #1E1E22;
-    --card-hi: #25252A;
-    --border: rgba(255,255,255,.08);
-    --border-hi: rgba(255,255,255,.15);
-    --text: #E4E4E7;
-    --text-hi: #F4F4F5;
-    --muted: #9CA3AF;
-    --dim: #71717A;
+    --bg: #070708;
+    --surface: #0D0D10;
+    --surface-2: #111114;
+    --card: #131317;
+    --card-hi: #1C1C22;
+    --composer: #15151A;
+    --border: rgba(255,255,255,.065);
+    --border-hi: rgba(255,255,255,.13);
+    --text: #ECECEF;
+    --text-hi: #FFFFFF;
+    --muted: #8E8E93;
+    --dim: #68686E;
     --accent: #A8C7FA;
     --blue: #4285F4;
     --green: #34D399;
     --red: #F87171;
     --amber: #FBBF24;
     --purple: #C084FC;
-    --font: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
-    --mono: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
+    --mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
     margin: 0; padding: 0; height: 100%; width: 100%; overflow: hidden;
-    background: var(--bg); color: var(--text); font-family: var(--font); font-size: 13.5px;
-    -webkit-font-smoothing: antialiased;
+    background: var(--bg); color: var(--text); font-family: var(--font); font-size: 14px;
+    -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
   }
   ::-webkit-scrollbar { width: 6px; height: 6px; }
   ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.11); border-radius: 99px; }
@@ -71,10 +72,10 @@
   #app { display: none; width: 100%; height: 100dvh; overflow: hidden; flex-direction: row; background: var(--bg); }
   .ide-main { flex: 1; display: flex; flex-direction: column; min-width: 0; height: 100%; background: var(--bg); position: relative; }
 
-  /* TOPBAR (44px unified Antigravity header) */
+  /* TOPBAR (44px unified Antigravity header matching #111114) */
   .topbar {
     height: 44px; min-height: 44px; padding: 0 12px; display: flex; align-items: center; gap: 6px;
-    background: var(--bg); border-bottom: 1px solid var(--border); flex-shrink: 0; user-select: none;
+    background: var(--surface-2); border-bottom: 1px solid var(--border); flex-shrink: 0; user-select: none;
     transition: padding-left .15s ease;
   }
   .tb-btn {
@@ -107,15 +108,16 @@
 
   /* CHAT STREAM */
   #chatScroll {
-    flex: 1; overflow-y: auto; overflow-x: hidden; padding: 20px 18px 28px;
+    flex: 1; overflow-y: auto; overflow-x: hidden; padding: 22px 20px 30px;
     display: flex; flex-direction: column; gap: 22px; scroll-behavior: smooth;
+    background: var(--bg);
   }
   .msg { width: 100%; max-width: 780px; margin: 0 auto; }
   .user-row { display: flex; justify-content: flex-end; }
   .user-card {
-    background: var(--card); border: 1px solid var(--border); border-radius: 15px;
-    padding: 10px 15px; color: var(--text-hi); line-height: 1.55; max-width: 82%;
-    word-break: break-word; font-size: 13.5px; box-shadow: 0 2px 10px rgba(0,0,0,.18);
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+    padding: 11px 16px; color: var(--text-hi); line-height: 1.56; max-width: 82%;
+    word-break: break-word; font-size: 14.5px; letter-spacing: -.005em;
   }
   .user-img-preview {
     max-width: 240px; max-height: 180px; border-radius: 9px; display: block;
@@ -127,8 +129,8 @@
     color: var(--accent); font-size: 11.5px; font-family: var(--mono); margin-bottom: 6px;
   }
   .agent-wrap {
-    color: var(--text); line-height: 1.64; font-size: 13.8px; word-break: break-word;
-    padding: 2px 2px;
+    color: var(--text); line-height: 1.68; font-size: 14.5px; letter-spacing: -.006em;
+    word-break: break-word; padding: 2px 2px;
   }
 
   /* WELCOME (Antigravity Clean Landing) */
@@ -162,73 +164,75 @@
   .w-card h4 { margin: 0; font-size: 13px; font-weight: 550; color: var(--text-hi); }
   .w-card p { margin: 0; font-size: 11.8px; color: var(--muted); line-height: 1.4; padding-left: 32px; }
 
-  /* THOUGHT & ANTIGRAVITY STEPS / STATUS */
+  /* SHIMMERING THINKING & BORDERLESS ANTIGRAVITY STEPS (Zero spinning circle, Zero heavy box-box!) */
+  @keyframes agShimmer {
+    0% { background-position: 180% 0; }
+    100% { background-position: -180% 0; }
+  }
+  .ag-shimmer {
+    display: inline-block;
+    background: linear-gradient(90deg, #6E6E76 0%, #6E6E76 32%, #FFFFFF 50%, #6E6E76 68%, #6E6E76 100%);
+    background-size: 220% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: agShimmer 1.7s linear infinite;
+    font-size: 14px;
+    font-weight: 450;
+  }
   .live-status {
-    display: inline-flex; align-items: center; gap: 8px; font-size: 12.8px; color: var(--muted);
-    padding: 5px 0; cursor: default;
+    display: inline-flex; align-items: center; gap: 7px; font-size: 14px;
+    padding: 4px 0 8px; cursor: default;
   }
-  .spin {
-    width: 12px; height: 12px; border: 1.8px solid rgba(168,199,250,.22); border-top-color: var(--accent);
-    border-radius: 50%; animation: sp .75s linear infinite; flex-shrink: 0;
-  }
-  @keyframes sp { to { transform: rotate(360deg); } }
 
-  .thought-row { margin-bottom: 8px; }
+  .thought-row { margin-bottom: 6px; }
   .thought-btn {
-    background: none; border: none; padding: 2px 0; color: var(--dim); font-size: 12.3px;
-    font-family: var(--font); cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+    background: none; border: none; padding: 2px 0; color: var(--dim); font-size: 13.2px;
+    font-family: var(--font); cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
     transition: color .12s;
   }
-  .thought-btn:hover { color: var(--muted); }
-  .thought-btn svg { transition: transform .15s; }
+  .thought-btn:hover { color: var(--text); }
+  .thought-btn svg { transition: transform .15s; opacity: .75; }
   .thought-row.open .thought-btn svg { transform: rotate(90deg); }
   .thought-body {
-    display: none; margin: 6px 0 8px 4px; padding: 8px 12px; border-left: 2px solid var(--border-hi);
-    color: var(--muted); font-size: 12.2px; white-space: pre-wrap; line-height: 1.52;
+    display: none; margin: 6px 0 10px 4px; padding: 4px 0 4px 13px; border-left: 1px solid rgba(255,255,255,.12);
+    color: var(--muted); font-size: 13px; white-space: pre-wrap; line-height: 1.56;
   }
   .thought-row.open .thought-body { display: block; }
 
-  .steps-list { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 12px; }
-  .step-inline {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    padding: 4px 2px; font-size: 12.6px; color: var(--muted); cursor: pointer;
-  }
-  .step-inline:hover { color: var(--text); }
-  .step-inline-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
-  .step-inline-txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .steps-list { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 10px; }
 
   .steps-group {
-    border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
-    overflow: hidden; margin: 4px 0 10px;
+    background: transparent; border: none; margin: 2px 0 8px;
   }
   .steps-group-hdr {
-    display: flex; align-items: center; justify-content: space-between; padding: 8px 12px;
-    cursor: pointer; user-select: none; font-size: 12.4px; color: var(--muted); font-weight: 500;
-    transition: background .12s;
+    display: inline-flex; align-items: center; gap: 7px; padding: 3px 0;
+    cursor: pointer; user-select: none; font-size: 13.5px; color: var(--muted); font-weight: 450;
+    transition: color .12s;
   }
-  .steps-group-hdr:hover { background: rgba(255,255,255,.03); color: var(--text); }
-  .steps-group-hdr .chev { transition: transform .15s; font-size: 11px; opacity: .7; }
+  .steps-group-hdr:hover { color: var(--text-hi); }
+  .steps-group-hdr .chev { transition: transform .15s; font-size: 11px; opacity: .6; display: inline-block; }
   .steps-group.open .steps-group-hdr .chev { transform: rotate(90deg); }
-  .steps-group-body { display: none; border-top: 1px solid var(--border); padding: 6px 8px; flex-direction: column; gap: 4px; }
+  .steps-group-body {
+    display: none; border-left: 1px solid rgba(255,255,255,.1); margin: 4px 0 6px 4px;
+    padding: 2px 0 2px 12px; flex-direction: column; gap: 2px;
+  }
   .steps-group.open .steps-group-body { display: flex; }
 
-  .step-card {
-    border-radius: 8px; background: rgba(255,255,255,.02); border: 1px solid transparent; overflow: hidden;
-  }
-  .step-card:hover { border-color: var(--border); }
+  .step-card { background: transparent; border: none; }
   .step-hdr {
-    display: flex; align-items: center; gap: 8px; padding: 6px 8px; cursor: pointer; font-size: 12.2px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 3px 0; cursor: pointer; font-size: 13.5px; color: var(--muted);
   }
-  .s-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
-  .s-dot.done { background: var(--green); }
-  .s-dot.err { background: var(--red); }
-  .s-dot.running { background: var(--accent); animation: pulse 1s infinite; }
-  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
-  .step-lbl { flex: 1; min-width: 0; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .step-sub { font-size: 11.2px; font-family: var(--mono); color: var(--dim); max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .step-hdr:hover { color: var(--text-hi); }
+  .step-hdr-left { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; }
+  .step-lbl { color: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .step-sub { font-size: 11.8px; font-family: var(--mono); color: var(--dim); max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .step-chev { color: var(--dim); font-size: 12px; flex-shrink: 0; transition: transform .15s; }
+  .step-card.open .step-chev { transform: rotate(90deg); }
   .step-body {
-    display: none; padding: 8px 10px; border-top: 1px solid var(--border);
-    background: #111113; font-family: var(--mono); font-size: 11.2px; color: var(--muted);
+    display: none; margin: 4px 0 8px 4px; padding: 6px 10px; border-left: 1px solid rgba(255,255,255,.1);
+    background: transparent; font-family: var(--mono); font-size: 11.4px; color: var(--muted);
     max-height: 220px; overflow-y: auto; white-space: pre-wrap;
   }
   .step-card.open .step-body { display: block; }
@@ -281,29 +285,29 @@
   }
   .q-opt-btn:hover { background: rgba(168,199,250,.14); border-color: var(--accent); color: var(--accent); }
 
-  /* MARKDOWN POLISH */
+  /* MARKDOWN POLISH (Open, high-contrast, zero heavy boxes) */
   .agent-wrap h1, .agent-wrap h2, .agent-wrap h3 {
-    margin: 16px 0 7px; font-weight: 600; color: var(--text-hi); letter-spacing: -.2px;
+    margin: 18px 0 8px; font-weight: 600; color: var(--text-hi); letter-spacing: -.015em;
   }
-  .agent-wrap h1 { font-size: 17px; }
-  .agent-wrap h2 { font-size: 15px; }
-  .agent-wrap h3 { font-size: 13.8px; }
-  .agent-wrap p { margin: 0 0 10px; }
+  .agent-wrap h1 { font-size: 18px; }
+  .agent-wrap h2 { font-size: 16px; }
+  .agent-wrap h3 { font-size: 14.5px; }
+  .agent-wrap p { margin: 0 0 11px; }
   .agent-wrap p:last-child { margin-bottom: 0; }
-  .agent-wrap ul, .agent-wrap ol { margin: 5px 0 11px 20px; padding: 0; }
-  .agent-wrap li { margin: 4px 0; }
+  .agent-wrap ul, .agent-wrap ol { margin: 6px 0 12px 22px; padding: 0; }
+  .agent-wrap li { margin: 5px 0; }
   .agent-wrap strong { color: var(--text-hi); font-weight: 600; }
   .agent-wrap code {
-    font-family: var(--mono); font-size: 12px; background: rgba(255,255,255,.07);
-    border: 1px solid rgba(255,255,255,.07); padding: 1px 6px; border-radius: 5px; color: #E2E8F0;
+    font-family: var(--mono); font-size: 12.5px; background: rgba(255,255,255,.07);
+    border: 1px solid rgba(255,255,255,.06); padding: 1px 6px; border-radius: 5px; color: #F4F4F6;
   }
   .agent-wrap pre {
-    margin: 10px 0 14px; background: #101012; border: 1px solid var(--border);
+    margin: 11px 0 15px; background: #0C0C0E; border: 1px solid var(--border);
     border-radius: 10px; overflow: hidden;
   }
   .code-hdr {
     display: flex; align-items: center; justify-content: space-between; padding: 6px 12px;
-    background: #18181B; border-bottom: 1px solid var(--border); font-size: 11px; color: var(--muted);
+    background: #121216; border-bottom: 1px solid var(--border); font-size: 11px; color: var(--muted);
     font-family: var(--mono);
   }
   .copy-btn {
@@ -312,25 +316,27 @@
   }
   .copy-btn:hover { background: rgba(255,255,255,.1); color: var(--text-hi); }
   .agent-wrap pre code {
-    display: block; padding: 11px 13px; background: none; border: none; border-radius: 0;
-    color: #E4E4E7; overflow-x: auto; font-size: 12px; line-height: 1.5;
+    display: block; padding: 12px 14px; background: none; border: none; border-radius: 0;
+    color: #ECECEF; overflow-x: auto; font-size: 12.5px; line-height: 1.54;
   }
   .agent-wrap blockquote {
-    margin: 8px 0 12px; padding: 8px 13px; border-left: 3px solid var(--border-hi);
-    background: rgba(255,255,255,.025); color: var(--muted); border-radius: 0 8px 8px 0;
+    margin: 9px 0 13px; padding: 4px 14px; border-left: 2px solid var(--border-hi);
+    background: transparent; color: var(--muted);
   }
   .md-table-wrap {
-    width: 100%; overflow-x: auto; margin: 10px 0 14px; border: 1px solid var(--border);
-    border-radius: 10px; background: var(--surface);
+    width: 100%; overflow-x: auto; margin: 12px 0 16px; border: none; border-radius: 0; background: transparent;
   }
   .agent-wrap table {
-    border-collapse: collapse; width: 100%; table-layout: auto; font-size: 12.2px;
+    border-collapse: collapse; width: 100%; table-layout: auto; font-size: 13.5px;
   }
   .agent-wrap th, .agent-wrap td {
-    padding: 8px 11px; text-align: left; border-bottom: 1px solid var(--border);
+    padding: 9px 10px 9px 0; text-align: left; border-bottom: 1px solid rgba(255,255,255,.075);
     vertical-align: top; white-space: normal; word-break: break-word; overflow-wrap: anywhere;
   }
-  .agent-wrap th { background: rgba(255,255,255,.035); font-weight: 600; color: var(--text-hi); }
+  .agent-wrap th {
+    background: transparent; border-bottom: 1px solid rgba(255,255,255,.16);
+    font-weight: 600; color: var(--text-hi); font-size: 12.8px;
+  }
   .agent-wrap tr:last-child td { border-bottom: none; }
   .agent-wrap hr { border: none; border-top: 1px solid var(--border); margin: 14px 0; }
   .agent-wrap a { color: var(--accent); text-decoration: none; }
@@ -377,11 +383,11 @@
     background: var(--bg);
   }
   .composer-box {
-    max-width: 780px; margin: 0 auto; background: var(--card); border: 1px solid var(--border);
-    border-radius: 16px; padding: 10px 12px 9px; position: relative;
-    box-shadow: 0 4px 24px rgba(0,0,0,.35); transition: border-color .15s, box-shadow .15s;
+    max-width: 780px; margin: 0 auto; background: var(--composer); border: 1px solid var(--border);
+    border-radius: 16px; padding: 11px 13px 10px; position: relative;
+    box-shadow: 0 6px 28px rgba(0,0,0,.55); transition: border-color .15s, box-shadow .15s;
   }
-  .composer-box:focus-within { border-color: rgba(255,255,255,.18); }
+  .composer-box:focus-within { border-color: rgba(255,255,255,.16); }
   .composer-box.drag-over { border-color: var(--accent); background: rgba(168,199,250,.06); }
 
   .attach-preview-bar {
@@ -395,7 +401,7 @@
 
   #msgInput {
     width: 100%; border: none; outline: none; background: transparent; color: var(--text-hi);
-    font-family: var(--font); font-size: 13.8px; line-height: 1.48; resize: none;
+    font-family: var(--font); font-size: 14.5px; line-height: 1.5; resize: none;
     min-height: 24px; max-height: 160px; padding: 2px 4px;
   }
   #msgInput::placeholder { color: var(--dim); }
@@ -565,12 +571,12 @@
     color: var(--accent); font-size: 11.2px; font-family: var(--mono);
   }
   #edTa {
-    flex: 1; border: none; outline: none; background: #101012; color: #E4E4E7;
-    font-family: var(--mono); font-size: 11.8px; line-height: 1.5; padding: 11px; resize: none;
+    flex: 1; border: none; outline: none; background: var(--bg); color: var(--text);
+    font-family: var(--mono); font-size: 12px; line-height: 1.54; padding: 11px; resize: none;
   }
   #termOut {
-    flex: 1; padding: 10px 12px; background: #101012; font-family: var(--mono); font-size: 11.6px;
-    color: #D4D4D8; overflow-y: auto; white-space: pre-wrap; line-height: 1.48;
+    flex: 1; padding: 10px 12px; background: var(--bg); font-family: var(--mono); font-size: 11.8px;
+    color: var(--text); overflow-y: auto; white-space: pre-wrap; line-height: 1.5;
   }
   .term-bar { display: flex; gap: 6px; padding: 8px; border-top: 1px solid var(--border); background: var(--surface); }
   #termIn {
@@ -940,7 +946,7 @@
 </div>
 
 <script>
-const UI_VERSION = "9.4.0";
+const UI_VERSION = "9.5.0";
 const API = window.location.origin;
 let TOKEN = localStorage.getItem("my_agent_token") || "";
 let CONV_ID = localStorage.getItem("my_agent_conv") || "";
@@ -1248,8 +1254,13 @@ function makeStep(st) {
 
   const c = document.createElement("div"); c.className = "step-card";
   const sub = args.path || args.command || args.query || args.url || args.pattern || "";
-  const dot = status === "running" ? "running" : (status === "error" ? "err" : "done");
-  c.innerHTML = `<div class="step-hdr"><span class="s-dot ${dot}"></span><span class="step-lbl">${esc(niceToolLabel(name, args).replace(/`/g, ""))}</span>${sub ? `<span class="step-sub">${esc(String(sub))}</span>` : ""}</div><div class="step-body">${esc(JSON.stringify({ args, result: res }, null, 2))}</div>`;
+  const lblTxt = niceToolLabel(name, args).replace(/`/g, "");
+  const isRunning = status === "running";
+  const isErr = status === "error";
+  const lblHtml = isRunning
+    ? `<span class="ag-shimmer">${esc(lblTxt)}</span>`
+    : `<span class="step-lbl" style="${isErr ? "color:var(--red);" : ""}">${esc(lblTxt)}</span>`;
+  c.innerHTML = `<div class="step-hdr"><div class="step-hdr-left">${lblHtml}${sub ? `<span class="step-sub">${esc(String(sub))}</span>` : ""}</div><span class="step-chev">›</span></div><div class="step-body">${esc(JSON.stringify({ args, result: res }, null, 2))}</div>`;
   c.querySelector(".step-hdr").onclick = () => c.classList.toggle("open");
   return c;
 }
@@ -1314,7 +1325,7 @@ function renderStepsContainer(aw, steps) {
     aw.appendChild(sl);
   } else if (regular.length > 1) {
     const grp = document.createElement("div"); grp.className = "steps-group";
-    grp.innerHTML = `<div class="steps-group-hdr"><span><span class="s-dot done" style="display:inline-block;margin-right:8px;"></span>Worked through ${regular.length} steps</span><span class="chev">▶</span></div><div class="steps-group-body"></div>`;
+    grp.innerHTML = `<div class="steps-group-hdr"><span>Worked through ${regular.length} steps</span><span class="chev">›</span></div><div class="steps-group-body"></div>`;
     const body = grp.querySelector(".steps-group-body");
     regular.forEach(s => body.appendChild(makeStep(s)));
     grp.querySelector(".steps-group-hdr").onclick = () => grp.classList.toggle("open");
@@ -1419,7 +1430,7 @@ async function sendMessage(overrideText = null) {
   const msgEl = document.createElement("div"); msgEl.className = "msg";
   const aw = document.createElement("div"); aw.className = "agent-wrap";
   const stEl = document.createElement("div"); stEl.className = "live-status";
-  stEl.innerHTML = `<span class="spin"></span><span>Thinking...</span>`;
+  stEl.innerHTML = `<span class="ag-shimmer">Thinking</span>`;
   let thEl = null;
   const slEl = document.createElement("div"); slEl.className = "steps-list";
   const outEl = document.createElement("div");
@@ -1456,7 +1467,7 @@ async function sendMessage(overrideText = null) {
         else if (line.startsWith("data:")) {
           lastRealEvtTs = Date.now();
           let d = {}; try { d = JSON.parse(line.slice(5).trim()); } catch (_) {}
-          if (evt === "status") { stEl.style.display = "inline-flex"; stEl.querySelector("span:last-child").textContent = d.message || "Working..."; }
+          if (evt === "status") { stEl.style.display = "inline-flex"; stEl.querySelector(".ag-shimmer").textContent = d.message || "Thinking"; }
           else if (evt === "delta" && d.text) {
             stEl.style.display = "none";
             outEl.innerHTML = renderMd(d.text);
@@ -1466,8 +1477,7 @@ async function sendMessage(overrideText = null) {
             thEl = box;
           } else if (evt === "tool_call") {
             outEl.innerHTML = "";
-            stEl.style.display = "inline-flex";
-            stEl.querySelector("span:last-child").textContent = niceToolLabel(d.tool, d.args).replace(/`/g, "") + "...";
+            stEl.style.display = "none";
             liveArgs[d.index] = d.args || {};
             liveSteps[d.index] = { tool: d.tool, args: d.args || {}, status: "running" };
             const card = makeStep({ tool: d.tool, args: d.args, status: "running" });
@@ -1478,7 +1488,7 @@ async function sendMessage(overrideText = null) {
                 const existing = Array.from(slEl.children);
                 slEl.innerHTML = ""; slEl.dataset.grp = "1";
                 const grp = document.createElement("div"); grp.className = "steps-group";
-                grp.innerHTML = `<div class="steps-group-hdr"><span><span class="s-dot running" style="display:inline-block;margin-right:8px;"></span><span class="grp-lbl">Progress updates (${existing.length} steps)</span></span><span class="chev">▶</span></div><div class="steps-group-body"></div>`;
+                grp.innerHTML = `<div class="steps-group-hdr"><span class="ag-shimmer grp-lbl">Progress updates (${existing.length} steps)</span><span class="chev">›</span></div><div class="steps-group-body"></div>`;
                 const body = grp.querySelector(".steps-group-body");
                 existing.forEach(c => body.appendChild(c));
                 grp.querySelector(".steps-group-hdr").onclick = () => grp.classList.toggle("open");
@@ -1497,10 +1507,10 @@ async function sendMessage(overrideText = null) {
           } else if (evt === "done") {
             gotDone = true;
             stEl.remove();
-            const grpHdrDot = slEl.querySelector(".steps-group-hdr .s-dot");
+            const grpLbl = slEl.querySelector(".grp-lbl");
             const grpBody = slEl.querySelector(".steps-group-body");
-            if (grpHdrDot) grpHdrDot.className = "s-dot done";
-            if (grpBody && slEl.querySelector(".grp-lbl")) slEl.querySelector(".grp-lbl").textContent = `Worked through ${grpBody.children.length} steps`;
+            if (grpLbl) grpLbl.classList.remove("ag-shimmer");
+            if (grpBody && grpLbl) grpLbl.textContent = `Worked through ${grpBody.children.length} steps`;
             const chgBar = buildChangesSummaryBar(d.steps || liveSteps);
             if (chgBar) aw.insertBefore(chgBar, outEl);
             BUSY = false; ABORT_CTRL = null;
@@ -1542,7 +1552,8 @@ async function sendMessage(overrideText = null) {
       rb.onclick = () => { msgEl.remove(); sendMessage(text); };
       aw.appendChild(rb);
     } else if (!gotDone) {
-      stEl.querySelector("span:last-child").textContent = "Reconnecting...";
+      stEl.style.display = "inline-flex";
+      stEl.querySelector(".ag-shimmer").textContent = "Reconnecting...";
       await new Promise(r => setTimeout(r, 2500));
       try {
         const chk = await fetch(API + "/api/conversations/" + CONV_ID, { headers: hdrs() });
@@ -1551,7 +1562,8 @@ async function sendMessage(overrideText = null) {
         if (lastM && lastM.role === "assistant") {
           msgEl.remove(); appendSaved(lastM); gotDone = true;
         } else {
-          stEl.querySelector("span:last-child").textContent = "Auto-retrying...";
+          stEl.style.display = "inline-flex";
+          stEl.querySelector(".ag-shimmer").textContent = "Auto-retrying...";
           await doStreamAttempt();
         }
         await loadConvs();
