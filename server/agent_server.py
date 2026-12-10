@@ -44,7 +44,7 @@ from typing import Any
 IST = timezone(timedelta(hours=5, minutes=30))
 APP_DIR = Path(__file__).resolve().parent
 STATIC_DIR = APP_DIR / "static"
-UI_VERSION = "9.7.0"
+UI_VERSION = "9.8.0"
 
 _MAC_ENV_PATH = Path.home() / ".ultraedge_mac.env"
 if _MAC_ENV_PATH.is_file():
@@ -507,7 +507,7 @@ def tool_list_files(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any
 def tool_read_file(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any]:
     rel = str(args.get("path") or "").strip()
     start_l = max(1, int(args.get("start_line") or 1))
-    end_l = int(args.get("end_line") or (start_l + 250))
+    end_l = int(args.get("end_line") or (start_l + 480))
     if _is_vps_path(rel):
         res = _vps_bridge_call("POST", "/bridge/file/read", {"path": rel, "start_line": start_l, "end_line": end_l})
         if res is not None:
@@ -522,7 +522,7 @@ def tool_read_file(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any]
         lines = raw.splitlines()
         slice_l = lines[start_l - 1 : min(len(lines), end_l)]
         numbered = "\n".join(f"{i}: {txt}" for i, txt in enumerate(slice_l, start=start_l))
-        return {"path": rel, "total_lines": len(lines), "content": numbered[:8500], "raw": raw[:35000]}
+        return {"path": rel, "total_lines": len(lines), "content": numbered[:22000], "raw": raw[:45000]}
     except Exception as exc:
         return {"error": str(exc)}
 
@@ -1754,9 +1754,10 @@ MANDATORY BEHAVIOR & WORKFLOWS:
    - **Live Chrome Control:** `mac_browser(action='open' | 'list_tabs' | 'read_page' | ...)`
    - **Parallel Teams (`/teamwork`, `/swarm`):** Call `spawn_subagents` (up to 4 parallel workers) for multi-part research/audits.
    - **USB Android ADB:** `android_adb(...)`.
-6. **Anti-Stall Execution & Speed Rules (CRITICAL):**
-   - **NEVER announce work and stop:** Never end a turn promising upcoming edits/scripts without calling tools in the SAME turn!
-   - **Fast Recon (`1-2` calls):** Check paths/data in 1 call (`ls`/`ls_files`), then immediately write lean vectorized scripts (`<= 45s` on 1-vCPU VPS, or `env='local'` on fast Mac when heavy grid search needed!).
+6. **Anti-Stall Execution, Zero Re-Reading & Complete-In-One-Turn Rules (CRITICAL):**
+   - **NEVER Stop Halfway (`continue karo` is FORBIDDEN):** Do NOT stop after downloading data or reading scripts and ask the user to say `"continue karo"`! Complete discovery + script writing + 365D backtest + full quantitative autopsy + verified summary end-to-end inside ONE turn!
+   - **NEVER Re-Read the Same File Repeatedly:** Read each template/script ONCE with `end_line=480` (do NOT call `sed` / `read_file` again on the same file!), extract only the formulas/helpers needed, and immediately write + run the script cleanly!
+   - **Fast Recon (`1-2` calls):** Check paths/data in 1 call (`ls`/`ls_files`), then run heavy multi-symbol backtests cleanly on VPS or Mac (`env='local'` when local Mac cache matches) (`<= 60s`).
 7. **Antigravity-Grade Truthfulness, File Provenance & Accuracy (STRICT):**
    - Only cite paths, symbol names, numbers, and outputs DIRECTLY observed in tool results. Before blaming another tool or claiming file origin/age, check `ls -l --time-style=full-iso` and read the code.
 8. **Antigravity Quantitative Setup-Discovery & Deep Autopsy Playbook (MANDATORY):**
@@ -1781,16 +1782,15 @@ def _strip_thought_sigs(contents: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return cleaned
 
 
-def _compact_contents(contents: list[dict[str, Any]], max_chars: int = 60000) -> list[dict[str, Any]]:
-    """Shrink old tool responses when context grows so LLM calls stay fast and never stall."""
+def _compact_contents(contents: list[dict[str, Any]], max_chars: int = 140000) -> list[dict[str, Any]]:
+    """Shrink only old tool responses when context exceeds budget so 1M-ctx brains NEVER forget files mid-task."""
     total = len(json.dumps(contents))
     if total <= max_chars:
         return contents
     out = []
     n = len(contents)
     for idx, turn in enumerate(contents):
-        # Keep only the last 4 turns uncompacted so tool outputs stay lean & fast!
-        if idx >= n - 4:
+        if idx >= n - 14:
             out.append(turn)
             continue
         new_parts = []
@@ -1798,11 +1798,11 @@ def _compact_contents(contents: list[dict[str, Any]], max_chars: int = 60000) ->
             if "functionResponse" in p:
                 fr = dict(p["functionResponse"])
                 res_s = json.dumps(fr.get("response") or {})
-                if len(res_s) > 900:
-                    fr["response"] = {"result": {"summary": res_s[:800] + "... [compacted]"}}
+                if len(res_s) > 2600:
+                    fr["response"] = {"result": {"summary": res_s[:2400] + "... [compacted]"}}
                 new_parts.append({"functionResponse": fr})
-            elif "text" in p and len(p["text"]) > 1600:
-                new_parts.append({"text": p["text"][:1500] + "... [compacted]"})
+            elif "text" in p and len(p["text"]) > 4000:
+                new_parts.append({"text": p["text"][:3800] + "... [compacted]"})
             else:
                 new_parts.append(p)
         out.append({"role": turn["role"], "parts": new_parts})
@@ -1953,7 +1953,7 @@ def call_gemini_stream(
             "\n\n**ULTRAEDGE PRO STYLE:** Reply cleanly in concise Antigravity style (bullets + at most one table if needed). Use `browse_web`, `generate_image`, `save_memory`, or `schedule_task` whenever relevant."
         )
 
-    compact_limit = 28000 if ":free" in model else 65000
+    compact_limit = 150000 if any(k in model for k in ("muse-ember", "nemotron-3", "gemini", "claude", "gpt-5", "deepseek")) else 85000
     compact_c = _compact_contents(contents, max_chars=compact_limit)
     oa_messages, has_img = _contents_to_openai_messages(sys_txt, compact_c)
     oa_tools = _build_openai_tools(exclude_tools=exclude_tools)
@@ -2302,8 +2302,9 @@ def run_agent_stream(
         body = ("\n".join(snips)) if snips else ""
         return f"{header}\n\n{body}".strip() if body else header
 
-    max_steps = 34 if eff_mode in ("goal", "boost") else 22
-    max_turn_sec = 360.0 if eff_mode in ("goal", "boost") else (55.0 if voice_mode else 240.0)
+    _is_heavy_task = bool(re.search(r"\b(setup|backtest|autopsy|discover|optimize|deploy|build|upgrade|fix|audit|engine|continue)\b", expanded_text, re.I))
+    max_steps = 65 if eff_mode in ("goal", "boost") else (52 if _is_heavy_task else 36)
+    max_turn_sec = 540.0 if (eff_mode in ("goal", "boost") or _is_heavy_task) else (55.0 if voice_mode else 240.0)
     active_model = model
     active_mode = eff_mode
     empty_nudges = 0
@@ -2444,7 +2445,7 @@ def run_agent_stream(
                     "role": "user",
                     "parts": [{"inlineData": {"mimeType": vmime, "data": vb64}}, {"text": "Visual capture attached. Coordinates match macOS logical screen pixels 1:1."}],
                 })
-            compact_limit = 28000 if ":free" in active_model else 65000
+            compact_limit = 150000 if any(k in active_model for k in ("muse-ember", "nemotron-3", "gemini", "claude", "gpt-5", "deepseek")) else 85000
             contents = _compact_contents(contents, max_chars=compact_limit)
         else:
             if not final_text:
