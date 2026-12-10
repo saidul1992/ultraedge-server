@@ -498,11 +498,11 @@
     #histDrawer.desktop-hide { width: 0; overflow: hidden; border: none; opacity: 0; pointer-events: none; }
   }
   @media (min-width: 1120px) {
-    #wsDrawer.drawer {
-      position: relative; width: 356px; max-width: none; transform: none; z-index: 1;
-      transition: width .16s ease; flex-shrink: 0;
+    #wsDrawer.drawer.right {
+      position: relative; width: 340px; max-width: none; transform: none; z-index: 1;
+      transition: width .16s ease, opacity .16s ease; flex-shrink: 0;
     }
-    #wsDrawer.desktop-hide { width: 0; overflow: hidden; border: none; }
+    #wsDrawer.drawer.right.desktop-hide { width: 0; overflow: hidden; border: none; opacity: 0; pointer-events: none; }
   }
 
   .drawer-top {
@@ -543,27 +543,39 @@
   .row-item:hover .conv-del { opacity: 1; }
   .conv-del:hover { color: var(--red); }
 
-  /* RIGHT WORKSPACE INSPECTOR */
-  .ws-tabs { display: flex; border-bottom: 1px solid var(--border); padding: 0 6px; background: var(--surface); }
+  /* RIGHT WORKSPACE INSPECTOR (Borderless True-Black Antigravity Side Panel) */
+  #wsDrawer.drawer.right { background: #09090B; border-left: 1px solid var(--border); }
+  #wsDrawer .drawer-top { background: var(--surface-2); }
+  .ws-tabs { display: flex; border-bottom: 1px solid var(--border); padding: 0 8px; background: #09090B; }
   .ws-tab {
-    flex: 1; padding: 10px 4px; background: none; border: none; border-bottom: 2px solid transparent;
+    flex: 1; padding: 9px 4px; background: none; border: none; border-bottom: 1.5px solid transparent;
     color: var(--dim); font-size: 11.8px; font-weight: 500; cursor: pointer; transition: color .12s;
   }
   .ws-tab:hover { color: var(--muted); }
   .ws-tab.active { color: var(--text-hi); border-bottom-color: var(--accent); font-weight: 600; }
-  .ws-body { display: none; flex: 1; flex-direction: column; overflow: hidden; }
+  .ws-body { display: none; flex: 1; flex-direction: column; overflow: hidden; background: #09090B; }
   .ws-body.active { display: flex; }
 
   .ws-subbar {
-    padding: 8px 10px; border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap;
+    padding: 8px 12px; border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap;
     align-items: center; justify-content: space-between; gap: 6px;
   }
   .sm-btn {
-    padding: 4px 9px; border-radius: 6px; border: 1px solid var(--border); background: var(--card);
-    color: var(--text); font-size: 11.2px; cursor: pointer; transition: background .12s;
+    padding: 4px 9px; border-radius: 6px; border: 1px solid var(--border); background: transparent;
+    color: var(--muted); font-size: 11.2px; cursor: pointer; transition: background .12s, color .12s;
   }
-  .sm-btn:hover { background: var(--card-hi); border-color: var(--border-hi); }
+  .sm-btn:hover { background: rgba(255,255,255,.06); color: var(--text-hi); border-color: var(--border-hi); }
   .sm-btn.blue { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 500; }
+
+  .ov-sec { padding: 11px 2px 12px; border-bottom: 1px solid var(--border); }
+  .ov-sec:last-child { border-bottom: none; }
+  .ov-hdr { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 600; color: var(--text-hi); margin-bottom: 8px; letter-spacing: -.01em; }
+  .ov-svc { display: flex; align-items: center; justify-content: space-between; font-size: 12.2px; padding: 4px 0; gap: 8px; color: var(--text); }
+  .ov-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); display: inline-block; margin-right: 7px; }
+  .ov-dot.off { background: var(--red); }
+  .ov-link-row { display: flex; gap: 12px; margin-top: 6px; }
+  .ov-link { background: none; border: none; padding: 0; color: var(--accent); font-size: 11.5px; cursor: pointer; font-family: var(--font); opacity: .88; }
+  .ov-link:hover { opacity: 1; text-decoration: underline; }
 
   #edWrap { display: none; flex: 1; flex-direction: column; }
   .ed-line-banner {
@@ -584,14 +596,7 @@
     padding: 7px 10px; color: var(--text-hi); font-family: var(--mono); font-size: 11.8px; outline: none;
   }
 
-  .ov-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 9px; }
-  .ov-hdr { display: flex; align-items: center; justify-content: space-between; font-size: 12.2px; font-weight: 600; color: var(--text-hi); margin-bottom: 7px; }
-  .ov-svc { display: flex; align-items: center; justify-content: space-between; font-size: 11.8px; padding: 4px 0; border-top: 1px solid rgba(255,255,255,.04); gap: 8px; }
-  .ov-svc:first-of-type { border-top: none; }
-  .ov-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); display: inline-block; margin-right: 6px; }
-  .ov-dot.off { background: var(--red); }
-  .ov-link-row { display: flex; gap: 6px; margin-top: 7px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,.05); }
-
+  .tb-btn.active { background: rgba(255,255,255,.08); color: var(--text-hi); }
   /* ARTIFACT MODAL */
   #artModal {
     display: none; position: fixed; inset: 0; background: rgba(0,0,0,.78); z-index: 120;
@@ -806,11 +811,11 @@
     </div>
   </div>
 
-  <!-- RIGHT WORKSPACE INSPECTOR (Overview, Files, Terminal, Artifacts, Rules) -->
-  <aside id="wsDrawer" class="drawer right">
+  <!-- RIGHT WORKSPACE INSPECTOR (Collapsed by default like Antigravity IDE!) -->
+  <aside id="wsDrawer" class="drawer right desktop-hide">
     <div class="drawer-top">
-      <span style="font-size:12.5px;font-weight:600;color:var(--text-hi);">Inspector</span>
-      <button class="tb-btn" onclick="openWs()" title="Close Inspector">
+      <span style="font-size:12.5px;font-weight:550;color:var(--text-hi);">Workspace</span>
+      <button class="tb-btn" onclick="openWs()" title="Close Panel">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
     </div>
@@ -946,7 +951,7 @@
 </div>
 
 <script>
-const UI_VERSION = "9.6.0";
+const UI_VERSION = "9.7.0";
 const API = window.location.origin;
 let TOKEN = localStorage.getItem("my_agent_token") || "";
 let CONV_ID = localStorage.getItem("my_agent_conv") || "";
@@ -1601,29 +1606,29 @@ window.loadOverview = async () => {
     const fmStats = fm.day_stats || {};
 
     list.innerHTML = `
-      <div class="ov-card">
+      <div class="ov-sec">
         <div class="ov-hdr"><span>VPS Daemons &amp; Bots</span><span style="color:var(--green);font-size:11px;">${activeCount}/${totalCount} active</span></div>
         ${svcRows || '<div style="color:var(--muted);">No services reported</div>'}
       </div>
-      <div class="ov-card">
+      <div class="ov-sec">
         <div class="ov-hdr"><span>Delta Exchange Futures</span><span style="color:var(--dim);font-size:11px;">CROWN-C1</span></div>
         <div class="ov-svc"><span>Delta 1</span><span style="color:${pnlCol(d1.today_closed_pnl_inr)};">Open: ${(d1.open_positions||[]).length} · ₹${d1.today_closed_pnl_inr||0}</span></div>
         <div class="ov-svc"><span>Delta 2</span><span style="color:${pnlCol(d2.today_closed_pnl_inr)};">Open: ${(d2.open_positions||[]).length} · ₹${d2.today_closed_pnl_inr||0}</span></div>
       </div>
-      <div class="ov-card">
+      <div class="ov-sec">
         <div class="ov-hdr"><span>Fyers NSE Options</span><span style="color:var(--dim);font-size:11px;">TITAN-2</span></div>
         <div class="ov-svc"><span>NIFTY &amp; SENSEX</span><span style="color:${pnlCol(fnStats.pnl_inr)};">Open: ${Object.keys(fn.open_positions||{}).length} · SL: ${fnStats.sl_hits||0} · ₹${fnStats.pnl_inr||0}</span></div>
         <div class="ov-link-row">
-          <button class="sm-btn" onclick="openFileRef('/root/fyers-trading-mcp/fyers_nse_options_bot.py')">Script</button>
-          <button class="sm-btn" onclick="openWsTab('term');runTerm('tail -n 25 /root/fyers-trading-mcp/logs/nse_options.log')">Tail Log</button>
+          <button class="ov-link" onclick="openFileRef('/root/fyers-trading-mcp/fyers_nse_options_bot.py')">View script</button>
+          <button class="ov-link" onclick="openWsTab('term');runTerm('tail -n 25 /root/fyers-trading-mcp/logs/nse_options.log')">Tail log</button>
         </div>
       </div>
-      <div class="ov-card">
+      <div class="ov-sec">
         <div class="ov-hdr"><span>Fyers MCX Options</span><span style="color:var(--accent);font-size:11px;">Autopsy-V2F</span></div>
         <div class="ov-svc"><span>CRUDEOIL &amp; NG (2L+)</span><span style="color:${pnlCol(fmStats.pnl)};">Open: ${Object.keys(fm.open_positions||{}).length} · SL: ${fmStats.sl_count||0} · ₹${fmStats.pnl||0}</span></div>
         <div class="ov-link-row">
-          <button class="sm-btn" onclick="openFileRef('/root/fyers-trading-mcp/fyers_mcx_options_bot.py')">Script</button>
-          <button class="sm-btn" onclick="openWsTab('term');runTerm('tail -n 25 /root/fyers-trading-mcp/logs/mcx_options.log')">Tail Log</button>
+          <button class="ov-link" onclick="openFileRef('/root/fyers-trading-mcp/fyers_mcx_options_bot.py')">View script</button>
+          <button class="ov-link" onclick="openWsTab('term');runTerm('tail -n 25 /root/fyers-trading-mcp/logs/mcx_options.log')">Tail log</button>
         </div>
       </div>`;
   } catch (e) {
@@ -1641,7 +1646,7 @@ window.switchWsTab = (t) => {
 };
 window.openWsTab = (t) => {
   if (window.innerWidth < 1120) { $("wsDrawer").classList.add("open"); $("overlay").style.display = "block"; }
-  else { $("wsDrawer").classList.remove("desktop-hide"); }
+  else { $("wsDrawer").classList.remove("desktop-hide"); localStorage.setItem("ue_ws_open", "1"); $("wsOpenBtn").classList.add("active"); }
   switchWsTab(t);
 };
 
@@ -1681,7 +1686,9 @@ window.loadFiles = async (sub = "") => {
   (d.items || []).forEach(it => {
     const row = document.createElement("div"); row.className = "row-item";
     const fp = it.path || (sub ? `${sub.replace(/\/$/,"")}/${it.name}` : it.name);
-    row.innerHTML = `<span style="font-family:var(--mono);font-size:11.8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${it.type === "dir" ? "📁" : "📄"} ${esc(it.name || it.path)}</span><span style="font-size:10.8px;color:var(--dim);">${it.type === "file" ? (it.size||0) + "B" : ""}</span>`;
+    const dirSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--accent);flex-shrink:0;"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`;
+    const fileSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--muted);flex-shrink:0;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`;
+    row.innerHTML = `<span style="font-family:var(--mono);font-size:11.8px;display:inline-flex;align-items:center;gap:7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${it.type === "dir" ? dirSvg : fileSvg}<span>${esc(it.name || it.path)}</span></span><span style="font-size:10.8px;color:var(--dim);">${it.type === "file" ? (it.size||0) + "B" : ""}</span>`;
     row.onclick = () => it.type === "dir" ? loadFiles(fp) : openEditor(fp);
     list.appendChild(row);
   });
@@ -1806,6 +1813,10 @@ async function boot() {
   updateModeUI();
   resetSendBtn();
   $("lockScreen").style.display = "none"; $("app").style.display = "flex";
+  if (localStorage.getItem("ue_ws_open") === "1" && window.innerWidth >= 1120) {
+    $("wsDrawer").classList.remove("desktop-hide");
+    $("wsOpenBtn").classList.add("active");
+  }
   await loadConvs();
   loadOverview();
   loadMentionFiles();
@@ -1879,8 +1890,10 @@ window.openHist = () => {
 };
 window.openWs = () => {
   if (window.innerWidth >= 1120) {
-    $("wsDrawer").classList.toggle("desktop-hide");
-    if (!$("wsDrawer").classList.contains("desktop-hide")) loadOverview();
+    const hidden = $("wsDrawer").classList.toggle("desktop-hide");
+    localStorage.setItem("ue_ws_open", hidden ? "0" : "1");
+    $("wsOpenBtn").classList.toggle("active", !hidden);
+    if (!hidden) loadOverview();
     return;
   }
   $("wsDrawer").classList.add("open"); $("overlay").style.display = "block"; loadOverview();
