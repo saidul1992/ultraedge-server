@@ -29,7 +29,7 @@ import subprocess
 import sys
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -44,7 +44,7 @@ from typing import Any
 IST = timezone(timedelta(hours=5, minutes=30))
 APP_DIR = Path(__file__).resolve().parent
 STATIC_DIR = APP_DIR / "static"
-UI_VERSION = "9.9.7"
+UI_VERSION = "9.9.8"
 
 _MAC_ENV_PATH = Path.home() / ".ultraedge_mac.env"
 if _MAC_ENV_PATH.is_file():
@@ -188,8 +188,35 @@ try:
 except Exception:
     edge_tts = None
 
+try:
+    import aiohttp  # type: ignore
+except Exception:
+    aiohttp = None  # type: ignore
+
 TTS_CACHE: dict[str, tuple[float, bytes]] = {}
 TTS_LOCK = threading.Lock()
+_TTS_PHRASE_CACHE: dict[tuple[str, str, int], bytes] = {}
+_TTS_LOOP: asyncio.AbstractEventLoop | None = None
+_TTS_LOOP_INIT = threading.Lock()
+_TTS_CONN: Any = None
+
+
+def _get_tts_loop() -> asyncio.AbstractEventLoop:
+    global _TTS_LOOP
+    with _TTS_LOOP_INIT:
+        if _TTS_LOOP is None or _TTS_LOOP.is_closed():
+            lp = asyncio.new_event_loop()
+            ev = threading.Event()
+
+            def _runner() -> None:
+                asyncio.set_event_loop(lp)
+                lp.call_soon(ev.set)
+                lp.run_forever()
+
+            threading.Thread(target=_runner, name="TTSWorkerLoop", daemon=True).start()
+            ev.wait(timeout=2.0)
+            _TTS_LOOP = lp
+        return _TTS_LOOP
 
 
 def store_tts_mp3(mp3: bytes) -> str:
@@ -203,7 +230,7 @@ def store_tts_mp3(mp3: bytes) -> str:
 
 
 def synthesize_neural_mp3(text: str, lang: str = "hi-IN", profile: int = 0, speed: float = 1.0) -> bytes:
-    """Synthesize fast warm female voice MP3 via edge-tts, with macOS `say` AAC fallback if edge_tts missing."""
+    """Synthesize ultra-fast warm female voice MP3 via edge-tts persistent connector loop (or macOS say fallback)."""
     clean = re.sub(r"[#*_`~|>\[\]]+", " ", text or "")
     clean = re.sub(r"\s+", " ", clean).strip()[:850]
     if not clean:
@@ -218,30 +245,44 @@ def synthesize_neural_mp3(text: str, lang: str = "hi-IN", profile: int = 0, spee
             voice = "hi-IN-SwaraNeural"
         spd = max(0.85, min(1.85, float(speed or 1.0)))
         if profile == 1:
-            base_pct, pitch = 6, "+3Hz"
+            base_pct, pitch = 8, "+3Hz"
         elif profile == 2:
-            base_pct, pitch = 20, "+2Hz"
+            base_pct, pitch = 24, "+2Hz"
         else:
-            base_pct, pitch = 15, "+1Hz"
-        # Combine base brisk voice articulation with modest server-side speedup; MediaPlayer applies fine PlaybackParams speed locally
-        rate_pct = max(-10, min(40, int(round(base_pct + (spd - 1.0) * 30))))
+            base_pct, pitch = 20, "+1Hz"
+        rate_pct = max(-10, min(45, int(round(base_pct + (spd - 1.0) * 30))))
         rate = f"{rate_pct:+d}%"
 
+        if len(clean) <= 120:
+            ckey = (clean, voice, rate_pct)
+            with TTS_LOCK:
+                cached_mp3 = _TTS_PHRASE_CACHE.get(ckey)
+            if cached_mp3:
+                return cached_mp3
+
         async def _gen() -> bytes:
-            comm = edge_tts.Communicate(clean, voice, rate=rate, pitch=pitch)
+            global _TTS_CONN
+            if aiohttp and (_TTS_CONN is None or getattr(_TTS_CONN, "closed", True)):
+                _TTS_CONN = aiohttp.TCPConnector(limit=8, ttl_dns_cache=300, enable_cleanup_closed=True)
+            kw: dict[str, Any] = {"rate": rate, "pitch": pitch}
+            if _TTS_CONN is not None:
+                kw["connector"] = _TTS_CONN
+            comm = edge_tts.Communicate(clean, voice, **kw)
             buf = bytearray()
             async for ch in comm.stream():
                 if ch.get("type") == "audio":
                     buf.extend(ch["data"])
             return bytes(buf)
 
-        loop = asyncio.new_event_loop()
-        try:
-            mp3 = loop.run_until_complete(_gen())
-            if mp3:
-                return mp3
-        finally:
-            loop.close()
+        fut = asyncio.run_coroutine_threadsafe(_gen(), _get_tts_loop())
+        mp3 = fut.result(timeout=15)
+        if mp3:
+            if len(clean) <= 120:
+                with TTS_LOCK:
+                    if len(_TTS_PHRASE_CACHE) >= 48:
+                        _TTS_PHRASE_CACHE.pop(next(iter(_TTS_PHRASE_CACHE)), None)
+                    _TTS_PHRASE_CACHE[(clean, voice, rate_pct)] = mp3
+            return mp3
 
     if sys.platform == "darwin":
         mac_voice = "Rishi" if lang == "en-IN" else "Lekha"
@@ -765,64 +806,217 @@ def tool_run_command(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, An
         return {"error": str(exc)}
 
 
+_WEB_CACHE_LOCK = threading.Lock()
+_WEB_SEARCH_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+_URL_FETCH_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+_WEB_UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36"
+
+
+def _http_read_text(req: urllib.request.Request, timeout: float = 4.5, max_bytes: int = 240000) -> str:
+    req.add_header("Accept-Encoding", "gzip")
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        raw = r.read(max_bytes)
+        enc = (r.headers.get("Content-Encoding") or "").lower()
+    if "gzip" in enc or raw[:2] == b"\x1f\x8b":
+        try:
+            raw = gzip.decompress(raw)
+        except Exception:
+            pass
+    return raw.decode("utf-8", errors="ignore")
+
+
+def _search_bing_rss(query: str) -> list[dict[str, str]]:
+    req = urllib.request.Request(
+        f"https://www.bing.com/search?format=rss&q={urllib.parse.quote(query)}",
+        headers={"User-Agent": _WEB_UA},
+    )
+    root = ET.fromstring(_http_read_text(req, timeout=4.0))
+    out: list[dict[str, str]] = []
+    for item in root.findall(".//item")[:8]:
+        t = html.unescape((item.findtext("title") or "").strip())
+        u = (item.findtext("link") or "").strip()
+        d = html.unescape(re.sub(r"<[^>]+>", "", (item.findtext("description") or "").strip()))
+        if t and u:
+            out.append({"title": t[:140], "url": u[:260], "snippet": re.sub(r"\s+", " ", d)[:280], "source": "bing"})
+    return out
+
+
+def _search_ddg_lite(query: str) -> list[dict[str, str]]:
+    req = urllib.request.Request(
+        "https://lite.duckduckgo.com/lite/",
+        data=urllib.parse.urlencode({"q": query}).encode(),
+        headers={"User-Agent": _WEB_UA, "Content-Type": "application/x-www-form-urlencoded"},
+        method="POST",
+    )
+    body = _http_read_text(req, timeout=4.2)
+    links = re.findall(r'<a[^>]+class=[\'"]result-link[\'"][^>]+href=[\'"]([^\'"]+)[\'"][^>]*>(.*?)</a>', body, re.S)
+    snips = re.findall(r'<td[^>]+class=[\'"]result-snippet[\'"][^>]*>(.*?)</td>', body, re.S)
+    out: list[dict[str, str]] = []
+    for idx, (href, title) in enumerate(links[:8]):
+        clean_t = html.unescape(re.sub(r"<[^>]+>", "", title)).strip()
+        clean_s = html.unescape(re.sub(r"<[^>]+>", "", snips[idx])).strip() if idx < len(snips) else ""
+        if "uddg=" in href:
+            m = re.search(r"uddg=([^&]+)", href)
+            if m:
+                href = urllib.parse.unquote(m.group(1))
+        if clean_t and href.startswith("http"):
+            out.append({"title": clean_t[:140], "url": href[:260], "snippet": re.sub(r"\s+", " ", clean_s)[:280], "source": "ddg"})
+    return out
+
+
+def _search_gnews_rss(query: str) -> list[dict[str, str]]:
+    req = urllib.request.Request(
+        f"https://news.google.com/rss/search?q={urllib.parse.quote(query)}&hl=en-IN&gl=IN&ceid=IN:en",
+        headers={"User-Agent": _WEB_UA},
+    )
+    root = ET.fromstring(_http_read_text(req, timeout=4.2))
+    out: list[dict[str, str]] = []
+    for item in root.findall(".//item")[:6]:
+        t = html.unescape((item.findtext("title") or "").strip())
+        u = (item.findtext("link") or "").strip()
+        pub = (item.findtext("pubDate") or "").strip()
+        if t and u:
+            out.append({"title": t[:140], "url": u[:260], "snippet": pub[:120], "source": "gnews"})
+    return out
+
+
+def _search_ddg_instant(query: str) -> str:
+    req = urllib.request.Request(
+        f"https://api.duckduckgo.com/?{urllib.parse.urlencode({'q': query, 'format': 'json', 'no_html': '1', 'skip_disambig': '1'})}",
+        headers={"User-Agent": _WEB_UA},
+    )
+    d = json.loads(_http_read_text(req, timeout=3.0) or "{}")
+    ans = str(d.get("Answer") or d.get("AbstractText") or "").strip()
+    return ans[:600]
+
+
 def tool_web_search(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any]:
     query = str(args.get("query") or "").strip()
     if not query:
         return {"error": "query is required"}
-    results: list[dict[str, str]] = []
+
+    norm_q = re.sub(r"\s+", " ", query.lower()).strip()
+    now_t = time.time()
+    with _WEB_CACHE_LOCK:
+        cached = _WEB_SEARCH_CACHE.get(norm_q)
+        if cached and (now_t - cached[0]) < 90.0:
+            res_copy = dict(cached[1])
+            res_copy["cached"] = True
+            res_copy["elapsed_ms"] = 1
+            return res_copy
+
+    t0 = time.time()
+    all_rows: list[dict[str, str]] = []
+    seen_urls: set[str] = set()
+    instant = ""
+    sources_used: list[str] = []
+
+    ex = ThreadPoolExecutor(max_workers=4)
     try:
-        q = urllib.parse.urlencode({"q": query})
-        req = urllib.request.Request(
-            f"https://html.duckduckgo.com/html/?{q}",
-            headers={"User-Agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36"},
-        )
-        with urllib.request.urlopen(req, timeout=12) as r:
-            body = r.read().decode("utf-8", errors="ignore")
-        links = re.findall(r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>', body, re.S)
-        snips = re.findall(r'<a[^>]+class="result__snippet"[^>]*>(.*?)</a>', body, re.S)
-        for idx, (href, title) in enumerate(links[:6]):
-            clean_t = html.unescape(re.sub(r"<[^>]+>", "", title)).strip()
-            clean_s = html.unescape(re.sub(r"<[^>]+>", "", snips[idx])).strip() if idx < len(snips) else ""
-            if "uddg=" in href:
-                m = re.search(r"uddg=([^&]+)", href)
-                if m:
-                    href = urllib.parse.unquote(m.group(1))
-            results.append({"title": clean_t[:140], "url": href[:240], "snippet": clean_s[:260]})
+        fut_map = {
+            ex.submit(_search_bing_rss, query): "bing",
+            ex.submit(_search_ddg_lite, query): "ddg",
+            ex.submit(_search_gnews_rss, query): "gnews",
+            ex.submit(_search_ddg_instant, query): "instant",
+        }
+        pending = set(fut_map.keys())
+        first_rich_ts: float | None = None
+        deadline = t0 + 3.0
+        while pending:
+            now_chk = time.time()
+            if first_rich_ts is not None:
+                rem = min(deadline - now_chk, (first_rich_ts + 0.18) - now_chk)
+            else:
+                rem = deadline - now_chk
+            if rem <= 0:
+                break
+            done, pending = wait(pending, timeout=rem, return_when=FIRST_COMPLETED)
+            if not done:
+                break
+            for fut in done:
+                src = fut_map[fut]
+                try:
+                    val = fut.result()
+                    if src == "instant" and isinstance(val, str) and val:
+                        instant = val
+                        sources_used.append("instant")
+                    elif isinstance(val, list) and val:
+                        sources_used.append(src)
+                        for item in val:
+                            u_key = item.get("url", "").split("#")[0].rstrip("/").lower()
+                            if u_key and u_key not in seen_urls:
+                                seen_urls.add(u_key)
+                                all_rows.append(item)
+                        if first_rich_ts is None and len(all_rows) >= 5:
+                            first_rich_ts = time.time()
+                except Exception:
+                    pass
     except Exception:
         pass
-    if not results:
-        try:
-            q = urllib.parse.quote(query)
-            req = urllib.request.Request(
-                f"https://news.google.com/rss/search?q={q}&hl=en-IN&gl=IN&ceid=IN:en",
-                headers={"User-Agent": "Mozilla/5.0"},
-            )
-            root = ET.fromstring(urllib.request.urlopen(req, timeout=10).read())
-            for item in root.findall(".//item")[:6]:
-                results.append({
-                    "title": (item.findtext("title") or "").strip()[:140],
-                    "url": (item.findtext("link") or "").strip()[:240],
-                    "snippet": (item.findtext("pubDate") or "").strip(),
-                })
-        except Exception as exc:
-            return {"error": f"Web search failed: {exc}"}
-    return {"query": query, "results": results}
+    finally:
+        ex.shutdown(wait=False)
+
+    if not all_rows and not instant:
+        return {"error": "Web search returned no live results (network timeout)"}
+
+    payload: dict[str, Any] = {
+        "query": query,
+        "elapsed_ms": int((time.time() - t0) * 1000),
+        "sources": sources_used,
+        "results": all_rows[:8],
+    }
+    if instant:
+        payload["instant_answer"] = instant
+    with _WEB_CACHE_LOCK:
+        if len(_WEB_SEARCH_CACHE) >= 64:
+            _WEB_SEARCH_CACHE.pop(next(iter(_WEB_SEARCH_CACHE)), None)
+        _WEB_SEARCH_CACHE[norm_q] = (time.time(), payload)
+    return payload
+
+
+def _fetch_single_url(url: str) -> dict[str, Any]:
+    u = str(url or "").strip()
+    if not u.startswith(("http://", "https://")):
+        return {"url": u, "error": "URL must start with http:// or https://"}
+    now_t = time.time()
+    with _WEB_CACHE_LOCK:
+        cached = _URL_FETCH_CACHE.get(u)
+        if cached and (now_t - cached[0]) < 60.0:
+            res = dict(cached[1])
+            res["cached"] = True
+            return res
+    try:
+        req = urllib.request.Request(u, headers={"User-Agent": _WEB_UA})
+        raw = _http_read_text(req, timeout=5.5, max_bytes=160000)
+        main_m = re.search(r"<(article|main)[^>]*>([\s\S]{300,}?)</\1>", raw, re.I)
+        chunk = main_m.group(2) if main_m else raw
+        text = re.sub(r"<(script|style|noscript|svg|nav|footer)[^>]*>.*?</\1>", " ", chunk, flags=re.S | re.I)
+        text = html.unescape(re.sub(r"<[^>]+>", " ", text))
+        text = re.sub(r"\s+", " ", text).strip()
+        out = {"url": u, "text": text[:6500]}
+        with _WEB_CACHE_LOCK:
+            if len(_URL_FETCH_CACHE) >= 48:
+                _URL_FETCH_CACHE.pop(next(iter(_URL_FETCH_CACHE)), None)
+            _URL_FETCH_CACHE[u] = (time.time(), out)
+        return out
+    except Exception as exc:
+        return {"url": u, "error": str(exc)}
 
 
 def tool_fetch_url(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any]:
+    urls_raw = args.get("urls")
+    if isinstance(urls_raw, list) and urls_raw:
+        clean_urls = [str(x).strip() for x in urls_raw[:3] if str(x).strip()]
+        if len(clean_urls) == 1:
+            return _fetch_single_url(clean_urls[0])
+        t0 = time.time()
+        with ThreadPoolExecutor(max_workers=min(3, len(clean_urls))) as ex:
+            pages = list(ex.map(_fetch_single_url, clean_urls))
+        return {"elapsed_ms": int((time.time() - t0) * 1000), "pages": pages}
     url = str(args.get("url") or "").strip()
-    if not url.startswith(("http://", "https://")):
-        return {"error": "URL must start with http:// or https://"}
-    try:
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=12) as r:
-            raw = r.read(120000).decode("utf-8", errors="ignore")
-        text = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", raw, flags=re.S | re.I)
-        text = html.unescape(re.sub(r"<[^>]+>", " ", text))
-        text = re.sub(r"\s+", " ", text).strip()
-        return {"url": url, "text": text[:7000]}
-    except Exception as exc:
-        return {"error": str(exc)}
+    if not url:
+        return {"error": "url or urls is required"}
+    return _fetch_single_url(url)
 
 
 def tool_update_plan(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any]:
@@ -1794,8 +1988,8 @@ TOOL_DECLARATIONS = [
     {"name": "grep_search", "description": "Search regex/text pattern across VPS, workspace, or Mac folders.", "parameters": {"type": "OBJECT", "properties": {"pattern": {"type": "STRING"}, "path": {"type": "STRING"}}, "required": ["pattern"]}},
     {"name": "run_python", "description": "Execute Python 3 directly on the Cloud Trading VPS (next to all 380-day Delta & Fyers data_cache files, 300s timeout!) or locally if env='local' (up to 600s).", "parameters": {"type": "OBJECT", "properties": {"code": {"type": "STRING"}, "cwd": {"type": "STRING"}, "env": {"type": "STRING"}, "timeout": {"type": "INTEGER"}}, "required": ["code"]}},
     {"name": "run_command", "description": "Run a shell/Linux command LIVE on Cloud Trading VPS (300s timeout) or target='mac' locally (up to 600s).", "parameters": {"type": "OBJECT", "properties": {"command": {"type": "STRING"}, "cwd": {"type": "STRING"}, "target": {"type": "STRING"}, "timeout": {"type": "INTEGER"}}, "required": ["command"]}},
-    {"name": "web_search", "description": "Search live internet for news, prices, docs, or facts.", "parameters": {"type": "OBJECT", "properties": {"query": {"type": "STRING"}}, "required": ["query"]}},
-    {"name": "fetch_url", "description": "Fetch readable text from a URL.", "parameters": {"type": "OBJECT", "properties": {"url": {"type": "STRING"}}, "required": ["url"]}},
+    {"name": "web_search", "description": "Ultra-fast parallel live web search (Bing + DDG + Google News + Instant Answer).", "parameters": {"type": "OBJECT", "properties": {"query": {"type": "STRING"}}, "required": ["query"]}},
+    {"name": "fetch_url", "description": "Fetch readable article/page text from 1 `url` or up to 3 parallel `urls` at once.", "parameters": {"type": "OBJECT", "properties": {"url": {"type": "STRING"}, "urls": {"type": "ARRAY", "items": {"type": "STRING"}}}}},
     {"name": "browse_web", "description": "Browse & read modern JavaScript-rendered websites cleanly.", "parameters": {"type": "OBJECT", "properties": {"url": {"type": "STRING"}}, "required": ["url"]}},
     {"name": "update_plan", "description": "Show live Antigravity task progress checklist (todo/doing/done).", "parameters": {"type": "OBJECT", "properties": {"title": {"type": "STRING"}, "steps": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {"text": {"type": "STRING"}, "status": {"type": "STRING"}}, "required": ["text", "status"]}}}, "required": ["title", "steps"]}},
     {"name": "create_artifact", "description": "Create an Artifact card for plans (kind='plan' with request_approval=true), deep reports (kind='report'), or standalone HTML apps (kind='app'). Do NOT use for quick status replies.", "parameters": {"type": "OBJECT", "properties": {"title": {"type": "STRING"}, "kind": {"type": "STRING"}, "content": {"type": "STRING"}, "request_approval": {"type": "BOOLEAN"}}, "required": ["title", "kind", "content"]}},
@@ -2508,23 +2702,36 @@ def run_agent_stream(
 
             fn_responses: list[dict[str, Any]] = []
             vision_items: list[tuple[str, str]] = []
+            _parallel_safe = {"web_search", "fetch_url", "browse_web", "delta_live_overview", "full_trading_overview", "read_file", "find_files", "grep_search", "list_files"}
+            _can_parallel = (len(fn_calls) > 1) and all(str(fc.get("name") or "") in _parallel_safe for fc in fn_calls)
+            _pre_recs: list[tuple[int, str, Any, str | None, dict[str, Any]]] = []
             for fc in fn_calls:
-                if cancel_ev is not None and cancel_ev.is_set():
-                    raise _CancelledError("Cancelled by user.")
                 fname = str(fc.get("name") or "")
                 fargs = fc.get("args") or {}
                 call_id = fc.get("id")
                 disp_args = {"_truncated_json_error": True} if (isinstance(fargs, dict) and "__malformed_json_error__" in fargs) else fargs
                 step_rec: dict[str, Any] = {"tool": fname, "args": disp_args, "status": "running"}
+                idx_rec = len(steps)
                 steps.append(step_rec)
-                emit("tool_call", {"index": len(steps) - 1, "tool": fname, "args": disp_args})
+                emit("tool_call", {"index": idx_rec, "tool": fname, "args": disp_args})
+                _pre_recs.append((idx_rec, fname, fargs, call_id, step_rec))
 
+            def _exec_one_tool(entry: tuple[int, str, Any, str | None, dict[str, Any]]) -> dict[str, Any]:
+                _, fname, fargs, _, _ = entry
+                if cancel_ev is not None and cancel_ev.is_set():
+                    return {"error": "Cancelled by user."}
                 if isinstance(fargs, dict) and "__malformed_json_error__" in fargs:
-                    result = {"error": fargs["__malformed_json_error__"]}
-                else:
-                    fn = TOOL_REGISTRY.get(fname)
-                    result = fn(fargs, ctx) if fn else {"error": f"Unknown tool: {fname}"}
+                    return {"error": fargs["__malformed_json_error__"]}
+                fn = TOOL_REGISTRY.get(fname)
+                return fn(fargs, ctx) if fn else {"error": f"Unknown tool: {fname}"}
 
+            if _can_parallel:
+                with ThreadPoolExecutor(max_workers=min(4, len(_pre_recs))) as ex_t:
+                    raw_results = list(ex_t.map(_exec_one_tool, _pre_recs))
+            else:
+                raw_results = [_exec_one_tool(e) for e in _pre_recs]
+
+            for (idx_rec, fname, _fargs, call_id, step_rec), result in zip(_pre_recs, raw_results):
                 if cancel_ev is not None and cancel_ev.is_set():
                     raise _CancelledError("Cancelled by user.")
 
@@ -2535,7 +2742,7 @@ def run_agent_stream(
                 is_err = ("error" in slim_res) or (isinstance(slim_res.get("exit_code"), int) and slim_res["exit_code"] != 0)
                 step_rec["status"] = "error" if is_err else "done"
                 step_rec["result"] = slim_res
-                emit("tool_result", {"index": len(steps) - 1, "tool": fname, "status": step_rec["status"], "result": slim_res})
+                emit("tool_result", {"index": idx_rec, "tool": fname, "status": step_rec["status"], "result": slim_res})
 
                 # Give model explicit self-healing hint when a tool hits an error
                 payload_res = dict(slim_res)
@@ -2686,7 +2893,7 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/health":
-            return self._send_json(200, {"ok": True, "app": "UltraEdge AI", "version": "9.9.7", "ui_version": UI_VERSION, "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1", "live_voice_ws": _LIVE_VOICE_STARTED, "models": AVAILABLE_MODELS, "default_model": DEFAULT_MODEL})
+            return self._send_json(200, {"ok": True, "app": "UltraEdge AI", "version": "9.9.8", "ui_version": UI_VERSION, "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1", "live_voice_ws": _LIVE_VOICE_STARTED, "models": AVAILABLE_MODELS, "default_model": DEFAULT_MODEL})
 
         if path == "/api/ui-version":
             return self._send_json(200, {"ok": True, "ui_version": UI_VERSION})

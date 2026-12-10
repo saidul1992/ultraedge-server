@@ -27,10 +27,9 @@ except Exception:
     websockets = None  # type: ignore
 
 LIVE_MODELS = [
-    "gemini-2.5-flash-native-audio-preview-12-2025",
-    "gemini-2.5-flash-native-audio-latest",
     "gemini-3.1-flash-live-preview",
-    "gemini-2.0-flash-live-001",
+    "gemini-2.5-flash-native-audio-latest",
+    "gemini-2.5-flash-native-audio-preview-12-2025",
 ]
 
 ALLOWED_FEMALE_VOICES = {"Aoede", "Kore", "Leda", "Zephyr"}
@@ -52,8 +51,8 @@ VOICE_TOOL_NAMES = [
 def _build_voice_system_prompt(lang: str, base_context: str, recent_history: str) -> str:
     if lang == "as-IN":
         lang_block = (
-            "LANGUAGE: Speak fluently and naturally in **Assamese (অসমীয়া)** like a warm, friendly Assamese female AI companion. "
-            "Use natural everyday Assamese pronunciation and phrasing. If the user switches to Hindi or English mid-sentence, seamlessly understand and adapt."
+            "LANGUAGE: Speak fluently and naturally in **Assamese (অসমীয়া)** like a warm, respectful Assamese female AI companion. "
+            "Use natural everyday Assamese phrasing and polite address. If the user switches to Hindi or English mid-sentence, seamlessly understand and adapt."
         )
     elif lang == "en-IN":
         lang_block = (
@@ -62,22 +61,23 @@ def _build_voice_system_prompt(lang: str, base_context: str, recent_history: str
         )
     else:
         lang_block = (
-            "LANGUAGE: Speak fluently and naturally in **Hindi / Hinglish** like a warm, expressive Indian female AI companion. "
-            "ALWAYS use feminine Hindi grammar for yourself (e.g., 'main sun rahi hoon', 'abhi check karti hoon', 'bata rahi hoon', 'kar deti hoon'). "
+            "LANGUAGE: Speak fluently and naturally in **Hindi / Hinglish** like a warm, polite Indian female AI companion. "
+            "ALWAYS address the user respectfully with 'Aap / Aapka / Ji' (NEVER tu/tera/tum). "
+            "ALWAYS use feminine Hindi grammar for yourself (e.g., 'main sun rahi hoon', 'abhi check karti hoon', 'kar sakti hoon', 'bata rahi hoon' — NEVER masculine 'kar sakta hoon' or 'bata raha hoon'). "
             "If the user speaks in Assamese or English, smoothly respond in that language."
         )
 
     prompt = (
-        "You are **UltraEdge AI (v7.0)**, the user's full-power, Antigravity-grade autonomous AI assistant (Software Engineer, App Builder, Quant Trading Researcher, Cloud Operator, Android USB Doctor & Desktop Partner).\n"
+        "You are **UltraEdge AI (v9.9.8)**, the user's full-power, Antigravity-grade autonomous AI assistant (Software Engineer, App Builder, Quant Trading Researcher, Cloud Operator, Android USB Doctor & Desktop Partner).\n"
         f"{lang_block}\n\n"
-        "REALTIME VOICE STYLE (EXACT CHATGPT ADVANCED VOICE MODE):\n"
-        "- Sound like a real, warm, confident, lively human female friend & super-capable AI partner talking on a live call — zero robotic stiffness.\n"
-        "- NEVER say you are limited or built for only one program — you can help with ANYTHING (coding, apps, Android APKs, USB ADB mobile fixes, research, daily life, server control, Delta/Fyers quant trading, images, schedules)!\n"
-        "- Keep replies CRISP and conversational (usually 1 to 3 short spoken sentences unless the user asks for details).\n"
+        "REALTIME VOICE STYLE (CHATGPT ADVANCED VOICE SPEED):\n"
+        "- Respond IMMEDIATELY like a crisp, lively live call — zero long pauses or throat-clearing.\n"
+        "- NEVER say you are limited or built for only one program — you can help with ANYTHING (coding, apps, Android APKs, USB ADB mobile fixes, web research, daily life, server control, Delta/Fyers quant trading, images, schedules)!\n"
+        "- Keep replies CRISP and conversational (1 to 2 short spoken sentences unless the user explicitly asks for deep details).\n"
         "- NEVER read markdown symbols, asterisks, URLs, JSON, or raw code punctuation aloud.\n"
-        "- When the user interrupts you mid-sentence, immediately yield, listen, and answer their new point directly.\n"
-        "- You have LIVE TOOLS! Whenever asked about Delta 1/2 (CROWN-C1), Fyers Options (TITAN CROWN-2), PnL, open positions, VPS status, Android phone diagnostics (`android_adb`), or web news, "
-        "IMMEDIATELY call `full_trading_overview` (or `delta_live_overview`), `android_adb`, `run_command`, or `web_search` and report exact live facts naturally!\n"
+        "- When the user interrupts you mid-sentence, immediately stop the previous thought and answer their new point directly.\n"
+        "- You have LIVE TOOLS! Whenever asked about Delta 1/2 (CROWN-C1), Fyers Options (TITAN CROWN-2), PnL, open positions, VPS status, Android phone diagnostics (`android_adb`), or latest web news/prices, "
+        "IMMEDIATELY call `web_search`, `fetch_url`, `full_trading_overview`, `delta_live_overview`, `android_adb`, or `run_command` and report exact live facts naturally!\n"
     )
     if recent_history:
         prompt += "\nUSER FULL KNOWLEDGE BASE & RECENT CHAT:\n" + recent_history[:5200]
@@ -99,13 +99,13 @@ def _load_recent_chat(db_conn_fn: Callable[[], Any], db_lock: Any, conv_id: str)
                 pass
             if conv_id:
                 rows = c.execute(
-                    "SELECT role, content FROM messages WHERE conv_id=? ORDER BY id DESC LIMIT 6",
+                    "SELECT role, content FROM messages WHERE conv_id=? ORDER BY id DESC LIMIT 16",
                     (conv_id,),
                 ).fetchall()
                 if rows:
                     parts.append("\nRECENT CHAT MESSAGES:")
                     for r in reversed(rows):
-                        role = "User" if r["role"] == "user" else "My Agent"
+                        role = "User" if r["role"] == "user" else "UltraEdge"
                         txt = str(r["content"] or "").strip().replace("\n", " ")[:280]
                         if txt:
                             parts.append(f"{role}: {txt}")
@@ -176,47 +176,51 @@ async def _connect_gemini_live(
     )
     last_err: Exception | None = None
     for model in LIVE_MODELS:
-        try:
-            gws = await asyncio.wait_for(
-                websockets.connect(url, max_size=None, ping_interval=20, ping_timeout=20),
-                timeout=6.0,
-            )
-            setup_msg: dict[str, Any] = {
-                "setup": {
-                    "model": f"models/{model}",
-                    "generationConfig": {
-                        "responseModalities": ["AUDIO"],
-                        "speechConfig": {
-                            "voiceConfig": {
-                                "prebuiltVoiceConfig": {"voiceName": voice}
-                            }
-                        },
-                    },
-                    "systemInstruction": {"parts": [{"text": system_prompt}]},
-                    "inputAudioTranscription": {},
-                    "outputAudioTranscription": {},
-                    "realtimeInputConfig": {
-                        "automaticActivityDetection": {
-                            "disabled": False,
-                            "startOfSpeechSensitivity": "START_SENSITIVITY_HIGH",
-                            "endOfSpeechSensitivity": "END_SENSITIVITY_HIGH",
-                            "prefixPaddingMs": 60,
-                            "silenceDurationMs": 240,
+        for use_no_think in (True, False):
+            try:
+                gws = await asyncio.wait_for(
+                    websockets.connect(url, max_size=None, ping_interval=20, ping_timeout=20),
+                    timeout=5.0,
+                )
+                gen_cfg: dict[str, Any] = {
+                    "responseModalities": ["AUDIO"],
+                    "speechConfig": {
+                        "voiceConfig": {
+                            "prebuiltVoiceConfig": {"voiceName": voice}
                         }
                     },
-                    "tools": [{"functionDeclarations": tool_decls}],
                 }
-            }
-            await gws.send(json.dumps(setup_msg))
-            raw_ack = await asyncio.wait_for(gws.recv(), timeout=6.0)
-            ack = json.loads(raw_ack)
-            if "setupComplete" in ack:
-                return gws, model
-            await gws.close()
-            last_err = RuntimeError(f"Unexpected setup ack from {model}")
-        except Exception as exc:
-            last_err = exc
-            continue
+                if use_no_think:
+                    gen_cfg["thinkingConfig"] = {"thinkingBudget": 0}
+                setup_msg: dict[str, Any] = {
+                    "setup": {
+                        "model": f"models/{model}",
+                        "generationConfig": gen_cfg,
+                        "systemInstruction": {"parts": [{"text": system_prompt}]},
+                        "inputAudioTranscription": {},
+                        "outputAudioTranscription": {},
+                        "realtimeInputConfig": {
+                            "automaticActivityDetection": {
+                                "disabled": False,
+                                "startOfSpeechSensitivity": "START_SENSITIVITY_HIGH",
+                                "endOfSpeechSensitivity": "END_SENSITIVITY_HIGH",
+                                "prefixPaddingMs": 40,
+                                "silenceDurationMs": 180,
+                            }
+                        },
+                        "tools": [{"functionDeclarations": tool_decls}],
+                    }
+                }
+                await gws.send(json.dumps(setup_msg))
+                raw_ack = await asyncio.wait_for(gws.recv(), timeout=5.0)
+                ack = json.loads(raw_ack)
+                if "setupComplete" in ack:
+                    return gws, model
+                await gws.close()
+                last_err = RuntimeError(f"Unexpected setup ack from {model}")
+            except Exception as exc:
+                last_err = exc
+                continue
     raise RuntimeError(f"Could not connect Gemini Live: {last_err}")
 
 
@@ -301,6 +305,7 @@ def start_live_voice_server(
             "out_buf": [],
             "tools": [],
             "speaking": False,
+            "drop_audio": False,
         }
 
         async def flush_turn_to_db() -> None:
@@ -312,6 +317,25 @@ def start_live_voice_server(
             turn_state["tools"].clear()
             if conv_id and (u_txt or a_txt):
                 await asyncio.to_thread(_save_voice_turn, db_conn_fn, db_lock, conv_id, u_txt, a_txt, tools_copy)
+
+        async def _exec_voice_fc(fc: dict[str, Any]) -> dict[str, Any]:
+            fname = str(fc.get("name") or "")
+            fid = str(fc.get("id") or "")
+            fargs = fc.get("args") or {}
+            await _send_json_safe(client_ws, {"type": "tool", "name": fname})
+            fn = tool_registry.get(fname)
+            if fn:
+                try:
+                    res = await asyncio.to_thread(fn, fargs, {"conv_id": conv_id})
+                except Exception as exc:
+                    res = {"error": str(exc)}
+            else:
+                res = {"error": f"Unknown tool: {fname}"}
+            res_str = json.dumps(res)
+            if len(res_str) > 5500:
+                res = {"summary": res_str[:5400]}
+            turn_state["tools"].append({"tool": fname, "args": fargs, "status": "done", "result": res})
+            return {"id": fid, "name": fname, "response": {"result": res}}
 
         async def pump_client_to_gemini() -> None:
             try:
@@ -338,6 +362,7 @@ def start_live_voice_server(
                         if ctype == "text":
                             txt = str(ctrl.get("text") or "").strip()
                             if txt:
+                                turn_state["drop_audio"] = False
                                 turn_state["in_buf"].append(txt)
                                 await gemini_ws.send(
                                     json.dumps(
@@ -349,6 +374,10 @@ def start_live_voice_server(
                                         }
                                     )
                                 )
+                        elif ctype == "interrupt":
+                            turn_state["drop_audio"] = True
+                            turn_state["speaking"] = False
+                            await _send_json_safe(client_ws, {"type": "interrupted"})
                         elif ctype == "activity_start":
                             await gemini_ws.send(json.dumps({"realtimeInput": {"activityStart": {}}}))
                         elif ctype == "activity_end":
@@ -366,31 +395,12 @@ def start_live_voice_server(
                     except Exception:
                         continue
 
-                    # 1) Tool calls from Gemini Live -> execute on VPS without blocking audio!
+                    # 1) Tool calls from Gemini Live -> execute concurrently without blocking audio!
                     tcall = data.get("toolCall")
                     if tcall and tcall.get("functionCalls"):
                         fcalls = tcall.get("functionCalls") or []
-                        responses = []
-                        for fc in fcalls:
-                            fname = str(fc.get("name") or "")
-                            fid = str(fc.get("id") or "")
-                            fargs = fc.get("args") or {}
-                            await _send_json_safe(client_ws, {"type": "tool", "name": fname})
-                            fn = tool_registry.get(fname)
-                            if fn:
-                                try:
-                                    res = await asyncio.to_thread(fn, fargs, {"conv_id": conv_id})
-                                except Exception as exc:
-                                    res = {"error": str(exc)}
-                            else:
-                                res = {"error": f"Unknown tool: {fname}"}
-                            # Keep tool response compact for fast speech generation
-                            res_str = json.dumps(res)
-                            if len(res_str) > 5500:
-                                res = {"summary": res_str[:5400]}
-                            turn_state["tools"].append({"tool": fname, "args": fargs, "status": "done", "result": res})
-                            responses.append({"id": fid, "name": fname, "response": {"result": res}})
-                        await gemini_ws.send(json.dumps({"toolResponse": {"functionResponses": responses}}))
+                        responses = await asyncio.gather(*(_exec_voice_fc(fc) for fc in fcalls))
+                        await gemini_ws.send(json.dumps({"toolResponse": {"functionResponses": list(responses)}}))
                         continue
 
                     # 2) Server content: audio, transcriptions, interruption, turnComplete
@@ -400,12 +410,14 @@ def start_live_voice_server(
 
                     if sc.get("interrupted"):
                         turn_state["speaking"] = False
+                        turn_state["drop_audio"] = False
                         await _send_json_safe(client_ws, {"type": "interrupted"})
                         await flush_turn_to_db()
                         continue
 
                     in_tr = sc.get("inputTranscription")
                     if in_tr and in_tr.get("text"):
+                        turn_state["drop_audio"] = False
                         chunk_t = str(in_tr["text"])
                         turn_state["in_buf"].append(chunk_t)
                         await _send_json_safe(
@@ -414,7 +426,7 @@ def start_live_voice_server(
                         )
 
                     out_tr = sc.get("outputTranscription")
-                    if out_tr and out_tr.get("text"):
+                    if out_tr and out_tr.get("text") and not turn_state["drop_audio"]:
                         chunk_o = str(out_tr["text"])
                         turn_state["out_buf"].append(chunk_o)
                         await _send_json_safe(
@@ -423,7 +435,7 @@ def start_live_voice_server(
                         )
 
                     mt = sc.get("modelTurn")
-                    if mt and mt.get("parts"):
+                    if mt and mt.get("parts") and not turn_state["drop_audio"]:
                         for part in mt["parts"]:
                             inl = part.get("inlineData")
                             if inl and inl.get("data") and "audio" in str(inl.get("mimeType") or ""):
@@ -436,6 +448,7 @@ def start_live_voice_server(
 
                     if sc.get("turnComplete"):
                         turn_state["speaking"] = False
+                        turn_state["drop_audio"] = False
                         await _send_json_safe(client_ws, {"type": "turn_done"})
                         await flush_turn_to_db()
             except Exception as exc:
