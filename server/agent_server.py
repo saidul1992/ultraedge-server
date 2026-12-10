@@ -44,7 +44,7 @@ from typing import Any
 IST = timezone(timedelta(hours=5, minutes=30))
 APP_DIR = Path(__file__).resolve().parent
 STATIC_DIR = APP_DIR / "static"
-UI_VERSION = "8.6.0"
+UI_VERSION = "9.0.0"
 
 _MAC_ENV_PATH = Path.home() / ".ultraedge_mac.env"
 if _MAC_ENV_PATH.is_file():
@@ -68,20 +68,25 @@ ALLOWED_EXTRA_ROOTS = [
 ]
 
 AVAILABLE_MODELS = [
-    {"id": "deepseek/deepseek-v4.1-flash", "label": "DeepSeek V4.1 Flash (Pro 1M)"},
+    {"id": "google/gemini-4-hydrogen", "label": "Gemini 4 Hydrogen (Antigravity Flagship)"},
+    {"id": "google/gemini-4-neon", "label": "Gemini 4 Neon (Deep Pro)"},
+    {"id": "google/gemini-3.8-flash", "label": "Gemini 3.8 Flash (Fast 1M)"},
+    {"id": "anthropic/claude-sonnet-5.5", "label": "Claude Sonnet 5.5 (Flagship)"},
     {"id": "deepseek/deepseek-v4-pro-0813", "label": "DeepSeek V4 Pro Reasoning"},
     {"id": "openai/gpt-5.6-luna-pro", "label": "GPT-5.6 Luna Pro (1M)"},
-    {"id": "google/gemini-3.8-flash", "label": "Gemini 3.8 Flash (Vision 1M)"},
-    {"id": "anthropic/claude-sonnet-5.5", "label": "Claude Sonnet 5.5 (Flagship)"},
+    {"id": "deepseek/deepseek-v4.1-flash", "label": "DeepSeek V4.1 Flash (Budget)"},
     {"id": "nvidia/nemotron-3-ultra-550b-a55b:free", "label": "UltraEdge 550B (Free)"},
     {"id": "nvidia/nemotron-3.5-super-vl:free", "label": "UltraEdge Vision (Free)"},
     {"id": "openrouter/free", "label": "UltraEdge Auto (Free)"},
 ]
-DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash"
+DEFAULT_MODEL = "google/gemini-4-hydrogen"
 FALLBACK_MODELS = [
-    "deepseek/deepseek-v4.1-flash",
-    "openai/gpt-5.6-luna-pro",
+    "google/gemini-4-hydrogen",
     "google/gemini-3.8-flash",
+    "anthropic/claude-sonnet-5.5",
+    "deepseek/deepseek-v4-pro-0813",
+    "openai/gpt-5.6-luna-pro",
+    "deepseek/deepseek-v4.1-flash",
     "nvidia/nemotron-3-ultra-550b-a55b:free",
     "nvidia/nemotron-3.5-super-vl:free",
     "openrouter/free",
@@ -1710,7 +1715,15 @@ MANDATORY BEHAVIOR & WORKFLOWS:
 6. **Anti-Stall Execution & Efficiency Rules (CRITICAL):**
    - **NEVER announce work and stop:** NEVER end a turn with prose like `"Ab main X likhta hoon / banata hoon"` without actually calling `write_file`/`edit_file`/`run_python` in the SAME turn!
    - **Fast Recon (1-3 Steps):** Batch exploratory checks into 1-3 focused `run_command`/`read_file` calls, then IMMEDIATELY start writing code and running/verifying it. Do NOT waste 20+ steps running tiny `ls`/`sed`/`grep` calls one by one.
-   - **Never Leave Empty Output:** Every final turn must report verified results clearly in Hinglish."""
+   - **Never Leave Empty Output:** Every final turn must report verified results clearly in Hinglish.
+7. **Antigravity-Grade Truthfulness, File Provenance & Accuracy (STRICT):**
+   - **Never Guess or Fabricate:** Only cite file paths, symbol names, numbers, implemented logic, and test/command outputs that you DIRECTLY observed in files you read or tool outputs you ran. If something wasn't checked, say so clearly instead of guessing.
+   - **Verify File Ownership & Timestamps First:** Before blaming another agent or claiming when/why a file was created, run `ls -l --time-style=full-iso <file>` and read the code. NEVER confuse your own earlier research scripts with Antigravity's production setup (`fyers_nse_options_bot.py` / `oracle_omni_acc1.py` / `titan_dualbook_acc2.py`).
+8. **Quantitative Backtest Parity, Code Quality & Honesty Protocol (MANDATORY):**
+   - **1:1 Production Signal & Exit Parity:** Whenever auditing or replicating a live strategy (`TITAN CROWN-2`, `CROWN-C1`, etc.), ALWAYS read the live production source (`options_engine_common.py`, `fyers_nse_options_bot.py`, `oracle_omni_acc1.py`, `titan_dualbook_acc2.py`) FIRST and match EVERY condition identically (e.g., `DON20_TREND` = full 20-bar Donchian channel `hi20`/`lo20`, NEVER 3 bars; `PINBAR_15M` = full wick `>= 2.0x` body + close filter; exact trailing/pyramid tiers & session SL caps).
+   - **No Toy / Fake Backtests:** NEVER present PnL from hardcoded `risk_per_trade`, missing `max_concurrent` caps, raw `sum(pnls)` without equity compounding/margin checks, or zero-cost runs. Always deduct realistic brokerage + STT/GST + slippage and enforce zero lookahead (`t_bar + tf <= ts`).
+   - **Honest Synthetic-BS & IV Sensitivity Disclosure:** Explicitly clarify whenever 365D option prices use BS modeling from spot data vs real option candles. Never apply an uncalibrated bar-1 instant IV crush while claiming it equals the live bot; report IV sensitivity and single-month PnL concentration transparently.
+   - **Workspace Hygiene & Live Protection:** Put any new experimental/research scripts under `research/` (e.g., `/root/fyers-trading-mcp/research/`), NEVER clutter production root or modify live bots (`fyers-nse-options.service`, `delta-smc-bot.service`, `delta-bot-acc2.service`) unless explicitly requested by the user."""
 
 
 def _strip_thought_sigs(contents: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1906,16 +1919,18 @@ def call_gemini_stream(
     oa_tools = _build_openai_tools(exclude_tools=exclude_tools)
 
     vision_models = {
-        "deepseek/deepseek-v4.1-flash",
-        "openai/gpt-5.6-luna-pro",
+        "google/gemini-4-hydrogen",
+        "google/gemini-4-neon",
         "google/gemini-3.8-flash",
         "anthropic/claude-sonnet-5.5",
+        "deepseek/deepseek-v4.1-flash",
+        "openai/gpt-5.6-luna-pro",
         "nvidia/nemotron-3.5-super-vl:free",
         "openrouter/free",
     }
     models_to_try = [model] + [m for m in FALLBACK_MODELS if m != model]
     if has_img and model not in vision_models:
-        pref_vis = ["google/gemini-3.8-flash", "deepseek/deepseek-v4.1-flash", "nvidia/nemotron-3.5-super-vl:free"]
+        pref_vis = ["google/gemini-4-hydrogen", "google/gemini-3.8-flash", "deepseek/deepseek-v4.1-flash", "nvidia/nemotron-3.5-super-vl:free"]
         models_to_try = pref_vis + [m for m in models_to_try if m not in pref_vis]
 
     last_err = "Temporary AI capacity issue."
@@ -1934,7 +1949,7 @@ def call_gemini_stream(
                 "tools": oa_tools,
                 "tool_choice": tool_choice_override or "auto",
                 "stream": True,
-                "temperature": 0.35,
+                "temperature": 0.25,
                 "max_tokens": 16384,
                 "provider": {"sort": "throughput"},
             }
@@ -1944,8 +1959,8 @@ def call_gemini_stream(
                 elif mode == "planning":
                     payload_obj["reasoning"] = {"effort": "medium"}
                 else:
-                    # 5x-10x faster TTFT in Fast mode while keeping crisp Thought accordion!
-                    payload_obj["reasoning"] = {"effort": "low"}
+                    # Medium reasoning in default mode prevents careless coding/backtest bugs
+                    payload_obj["reasoning"] = {"effort": "medium"}
             else:
                 payload_obj["reasoning"] = {"effort": "low"}
             for attempt in range(2):
@@ -2158,7 +2173,7 @@ def run_agent_stream(
     with DB_LOCK:
         c = db_conn()
         rows = c.execute(
-            "SELECT role, content FROM messages WHERE conv_id=? ORDER BY id DESC LIMIT 10",
+            "SELECT role, content, steps_json FROM messages WHERE conv_id=? ORDER BY id DESC LIMIT 16",
             (conv_id,),
         ).fetchall()
         now_ts = int(time.time())
@@ -2178,7 +2193,21 @@ def run_agent_stream(
     contents: list[dict[str, Any]] = []
     for r in reversed(rows):
         role = "model" if r["role"] == "assistant" else "user"
-        contents.append({"role": role, "parts": [{"text": r["content"]}]})
+        txt = str(r["content"] or "")
+        if role == "model":
+            try:
+                st_list = json.loads(r["steps_json"] or "[]")
+                if isinstance(st_list, list) and st_list:
+                    briefs = []
+                    for st in st_list[-12:]:
+                        tname = str(st.get("tool") or "")
+                        targs = st.get("args") or {}
+                        hint = str(targs.get("path") or targs.get("command") or targs.get("action") or "")[:60]
+                        briefs.append(f"{tname}({hint})" if hint else tname)
+                    txt += "\n\n[Tools executed earlier by UltraEdge in this turn: " + ", ".join(briefs)[:500] + "]"
+            except Exception:
+                pass
+        contents.append({"role": role, "parts": [{"text": txt}]})
 
     user_parts: list[dict[str, Any]] = []
     if image_b64 and image_mime:
@@ -2429,7 +2458,7 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/health":
-            return self._send_json(200, {"ok": True, "app": "UltraEdge AI", "version": "8.6", "ui_version": UI_VERSION, "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1", "models": AVAILABLE_MODELS, "default_model": DEFAULT_MODEL})
+            return self._send_json(200, {"ok": True, "app": "UltraEdge AI", "version": "9.0", "ui_version": UI_VERSION, "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1", "models": AVAILABLE_MODELS, "default_model": DEFAULT_MODEL})
 
         if path == "/api/ui-version":
             return self._send_json(200, {"ok": True, "ui_version": UI_VERSION})
@@ -2545,7 +2574,7 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
             return self._send_json(200, {
                 "ok": True,
                 "app": "UltraEdge AI",
-                "version": "8.6",
+                "version": "9.0",
                 "ui_version": UI_VERSION,
                 "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1",
                 "live_ws_port": int(os.environ.get("MY_AGENT_LIVE_PORT", "8089")),
