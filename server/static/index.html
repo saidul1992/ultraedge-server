@@ -752,7 +752,7 @@
     </div>
 
     <div id="apkUpdateBar" style="display:none;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;background:rgba(56,189,248,.10);border-bottom:1px solid rgba(56,189,248,.24);font-size:12px;color:var(--text-hi);">
-      <span>⚡ Naya <b>UltraEdge v9.9.5 APK</b> ready (U-Style Icon + Zero-Blink Voice + Camera)</span>
+      <span>⚡ Naya <b>UltraEdge v9.9.7 APK</b> ready (Zero-Blink Voice Fix + Camera + U-Icon)</span>
       <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
         <a href="/download/UltraEdge.apk" target="_blank" style="padding:4px 10px;border-radius:7px;background:var(--accent);color:#06121f;font-weight:700;text-decoration:none;">Update APK</a>
         <button onclick="$('apkUpdateBar').style.display='none'" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;">✕</button>
@@ -947,9 +947,9 @@
     </div>
     <div id="camApkWrap" style="display:none;flex-direction:column;gap:12px;padding:18px;text-align:center;">
       <div style="font-size:14px;font-weight:600;color:var(--text-hi);">Native Camera ke liye UltraEdge APK Update Karein</div>
-      <div style="font-size:12.5px;color:var(--muted);line-height:1.5;">Aapke phone par abhi purana APK version chal raha hai jisme direct System Camera bridge nahi tha. <b>UltraEdge v9.9.5</b> install karte hi 1-click me Zero-Blink Instant Voice, Camera aur U-Style Mac icon sab active ho jayega.</div>
+      <div style="font-size:12.5px;color:var(--muted);line-height:1.5;">Aapke phone par abhi purana APK version chal raha hai jisme Voice self-echo / Camera bug tha. <b>UltraEdge v9.9.7</b> install karte hi Zero-Blink Voice, Camera aur U-Style Mac icon sab active ho jayega.</div>
       <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
-        <a id="camApkDlBtn" href="/download/UltraEdge.apk" target="_blank" style="display:block;padding:11px 16px;border-radius:10px;background:var(--accent);color:#06121f;font-weight:700;font-size:13.5px;text-decoration:none;">⚡ Download &amp; Install UltraEdge v9.9.5 APK</a>
+        <a id="camApkDlBtn" href="/download/UltraEdge.apk" target="_blank" style="display:block;padding:11px 16px;border-radius:10px;background:var(--accent);color:#06121f;font-weight:700;font-size:13.5px;text-decoration:none;">⚡ Download &amp; Install UltraEdge v9.9.7 APK</a>
         <button class="sm-btn" id="camPickerFallbackBtn" style="padding:10px 14px;font-size:13px;">🖼️ Abhi ke liye Photo Picker kholein</button>
       </div>
     </div>
@@ -999,7 +999,7 @@
 </div>
 
 <script>
-const UI_VERSION = "9.9.6";
+const UI_VERSION = "9.9.7";
 const API = window.location.origin;
 let TOKEN = localStorage.getItem("my_agent_token") || "";
 let CONV_ID = localStorage.getItem("my_agent_conv") || "";
@@ -1863,7 +1863,7 @@ async function boot() {
   if (d.mac_app) { document.documentElement.classList.add("mac-app"); document.body.classList.add("mac-app"); }
   if (window.AndroidVoice) {
     const ev = (typeof window.AndroidVoice.getEngineVersion === "function") ? Number(window.AndroidVoice.getEngineVersion() || 0) : 0;
-    if (ev < 995) $("apkUpdateBar").style.display = "flex";
+    if (ev < 997) $("apkUpdateBar").style.display = "flex";
   }
   ALL_MODELS = d.models || [];
   const sel = $("modelSelect"); sel.innerHTML = "";
@@ -2352,6 +2352,7 @@ function voiceStartListening() {
   if (!VOICE_ACTIVE || VOICE_MUTED || VOICE_REALTIME_MODE) return;
   stopWebBargeIn(); VOICE_DICTATE_ONLY = false; setVoiceUI("listening", "Listening...");
   const lang = $("voiceLangSel").value || "hi-IN";
+  if (window.AndroidVoice && typeof window.AndroidVoice.startVoiceLoop === "function") { window.AndroidVoice.startVoiceLoop(lang); return; }
   if (window.AndroidVoice && window.AndroidVoice.startListening) { window.AndroidVoice.startListening(lang); return; }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { $("voiceCaption").textContent = "Install UltraEdge APK or use Chrome for voice mode."; return; }
@@ -2454,8 +2455,8 @@ async function handleVoiceUtterance(spoken) {
   const lang = $("voiceLangSel").value || "hi-IN";
   const runGen = ++VOICE_PLAY_GEN;
   setVoiceUI("thinking", "Thinking..."); $("voiceUserHeard").textContent = `"${spoken}"`; $("voiceCaption").textContent = "";
-  if (window.AndroidVoice && typeof window.AndroidVoice.startThinkingBargeWatch === "function") {
-    try { window.AndroidVoice.startThinkingBargeWatch(); } catch (_) {}
+  if (window.AndroidVoice && window.AndroidVoice.stopListening) {
+    try { window.AndroidVoice.stopListening(); } catch (_) {}
   }
   appendSaved({ role: "user", content: spoken, has_image: false });
   VOICE_ABORT = new AbortController();
@@ -2631,8 +2632,8 @@ $("voiceCallBtn").onclick = async () => {
   $("voiceUserHeard").textContent = ""; $("voiceOverlay").style.display = "flex";
   if (window.AndroidVoice) {
     const ev = (typeof window.AndroidVoice.getEngineVersion === "function") ? Number(window.AndroidVoice.getEngineVersion() || 0) : 0;
-    $("voiceUpdateHint").style.display = ev < 995 ? "inline-block" : "none";
-    $("voiceUpdateHint").textContent = "⚡ Update UltraEdge v9.9.5 APK (U-Style Icon + Zero-Blink Voice)";
+    $("voiceUpdateHint").style.display = ev < 997 ? "inline-block" : "none";
+    $("voiceUpdateHint").textContent = "⚡ Update UltraEdge v9.9.7 APK (Zero-Blink Voice Fix)";
   } else {
     $("voiceUpdateHint").style.display = "none";
   }
@@ -2655,7 +2656,7 @@ $("voiceMuteBtn").onclick = () => {
   if (VOICE_REALTIME_MODE && window.AndroidVoice && window.AndroidVoice.setLiveMute) { window.AndroidVoice.setLiveMute(VOICE_MUTED); setVoiceUI("listening", VOICE_MUTED ? "Mic Muted" : "Listening..."); return; }
   if (VOICE_MUTED) { voiceStopAllAudio(); setVoiceUI("listening", "Mic Paused"); } else voiceStartListening();
 };
-$("voiceOrbTap").onclick = () => {
+const interruptVoiceOverlay = () => {
   if (!VOICE_ACTIVE) return;
   VOICE_MUTED = false; $("voiceMuteBtn").classList.remove("muted"); $("voiceMuteBtn").textContent = "🎙️";
   if (VOICE_REALTIME_MODE && window.AndroidVoice) {
@@ -2664,6 +2665,11 @@ $("voiceOrbTap").onclick = () => {
     setVoiceUI("listening", "Listening..."); return;
   }
   voiceStopAllAudio(); voiceStartListening();
+};
+$("voiceOrbTap").onclick = (e) => { e.stopPropagation(); interruptVoiceOverlay(); };
+document.querySelector("#voiceOverlay .v-center").onclick = (e) => {
+  if (e.target.closest("a,button,select")) return;
+  interruptVoiceOverlay();
 };
 
 let _lastUiChk = 0;
