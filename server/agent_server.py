@@ -44,7 +44,7 @@ from typing import Any
 IST = timezone(timedelta(hours=5, minutes=30))
 APP_DIR = Path(__file__).resolve().parent
 STATIC_DIR = APP_DIR / "static"
-UI_VERSION = "8.5.0"
+UI_VERSION = "8.6.0"
 
 _MAC_ENV_PATH = Path.home() / ".ultraedge_mac.env"
 if _MAC_ENV_PATH.is_file():
@@ -1522,7 +1522,8 @@ def _run_single_subagent(role: str, prompt: str, model: str, parent_emit: Any, e
     final_txt = ""
     used_model = model
     try:
-        for i in range(10):
+        empty_sub_nudges = 0
+        for i in range(16):
             if parent_emit and emit_lock:
                 with emit_lock:
                     parent_emit("status", {"message": f"Team [{role}] step {i + 1}..."})
@@ -1538,7 +1539,12 @@ def _run_single_subagent(role: str, prompt: str, model: str, parent_emit: Any, e
             fn_calls = [p["functionCall"] for p in parts if "functionCall" in p]
             txt_chunks = [p["text"] for p in parts if "text" in p and not p.get("thought")]
             if not fn_calls:
-                final_txt = "".join(txt_chunks).strip() or "(Done)"
+                cand_txt = "".join(txt_chunks).strip()
+                if not cand_txt and empty_sub_nudges < 1 and i < 14:
+                    empty_sub_nudges += 1
+                    sub_contents.append({"role": "user", "parts": [{"text": "Your last step had empty output. Call the needed tool or return a concise verified summary."}]})
+                    continue
+                final_txt = cand_txt or f"Subagent completed {steps_done} tool calls."
                 break
             fn_resps: list[dict[str, Any]] = []
             vision_items: list[tuple[str, str]] = []
@@ -1546,8 +1552,11 @@ def _run_single_subagent(role: str, prompt: str, model: str, parent_emit: Any, e
                 steps_done += 1
                 fname = str(fc.get("name") or "")
                 fargs = fc.get("args") or {}
-                fn = TOOL_REGISTRY.get(fname)
-                res = fn(fargs, {}) if (fn and fname not in ("spawn_subagents", "ask_question")) else {"error": f"Unavailable tool in subagent: {fname}"}
+                if isinstance(fargs, dict) and "__malformed_json_error__" in fargs:
+                    res = {"error": fargs["__malformed_json_error__"]}
+                else:
+                    fn = TOOL_REGISTRY.get(fname)
+                    res = fn(fargs, {}) if (fn and fname not in ("spawn_subagents", "ask_question")) else {"error": f"Unavailable tool in subagent: {fname}"}
                 if isinstance(res, dict) and res.get("_vision_b64"):
                     vision_items.append((str(res.pop("_vision_b64")), str(res.pop("_vision_mime", "image/jpeg"))))
                 res.pop("raw", None)
@@ -1562,7 +1571,7 @@ def _run_single_subagent(role: str, prompt: str, model: str, parent_emit: Any, e
                     "role": "user",
                     "parts": [{"inlineData": {"mimeType": vmime, "data": vb64}}, {"text": "Captured screen for visual inspection."}],
                 })
-            sub_contents = _compact_contents(sub_contents, max_chars=26000)
+            sub_contents = _compact_contents(sub_contents, max_chars=50000)
         else:
             last_text = "".join(txt_chunks).strip() if 'txt_chunks' in locals() else ""
             last_tool = json.dumps(fn_resps)[:1800] if 'fn_resps' in locals() else ""
@@ -1697,7 +1706,11 @@ MANDATORY BEHAVIOR & WORKFLOWS:
    - **Visual Mac UI Control:** Call `mac_gui(action='screenshot')` to visually see the user's Mac screen (coordinates match 1:1!), then `mac_gui(action='click' | 'type' | 'hotkey' | 'scroll' | 'focus_app' | 'applescript')` to interact with any Mac window/app!
    - **Live Chrome Control:** Call `mac_browser(action='open' | 'list_tabs' | 'read_page' | 'click_text' | 'fill_input' | 'run_js')` to interact directly inside the user's real logged-in Google Chrome browser!
    - **Parallel Teams (`/teamwork`, `/swarm`):** For big multi-part research, coding, or audit tasks, call `spawn_subagents` to execute up to 4 specialized workers in parallel and synthesize their verified outputs!
-   - **USB Android Phone Fixing:** Call `android_adb(action='devices' | 'diagnostics' | 'fix_audio_vibration' | 'shell' | 'install_apk')` for USB-connected Android phones (Moto G64 etc.)."""
+   - **USB Android Phone Fixing:** Call `android_adb(action='devices' | 'diagnostics' | 'fix_audio_vibration' | 'shell' | 'install_apk')` for USB-connected Android phones (Moto G64 etc.).
+6. **Anti-Stall Execution & Efficiency Rules (CRITICAL):**
+   - **NEVER announce work and stop:** NEVER end a turn with prose like `"Ab main X likhta hoon / banata hoon"` without actually calling `write_file`/`edit_file`/`run_python` in the SAME turn!
+   - **Fast Recon (1-3 Steps):** Batch exploratory checks into 1-3 focused `run_command`/`read_file` calls, then IMMEDIATELY start writing code and running/verifying it. Do NOT waste 20+ steps running tiny `ls`/`sed`/`grep` calls one by one.
+   - **Never Leave Empty Output:** Every final turn must report verified results clearly in Hinglish."""
 
 
 def _strip_thought_sigs(contents: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1715,16 +1728,16 @@ def _strip_thought_sigs(contents: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return cleaned
 
 
-def _compact_contents(contents: list[dict[str, Any]], max_chars: int = 24000) -> list[dict[str, Any]]:
-    """Shrink old tool responses if total context grows huge (prevents free-tier 429 TPM bursts)."""
+def _compact_contents(contents: list[dict[str, Any]], max_chars: int = 90000) -> list[dict[str, Any]]:
+    """Shrink old tool responses only if total context grows very large."""
     total = len(json.dumps(contents))
     if total <= max_chars:
         return contents
     out = []
     n = len(contents)
     for idx, turn in enumerate(contents):
-        # Keep the last 4 turns untouched; trim earlier bulky functionResponse payloads
-        if idx >= n - 4:
+        # Keep the last 10 turns untouched so agent never loses recent recon/tool output!
+        if idx >= n - 10:
             out.append(turn)
             continue
         new_parts = []
@@ -1732,11 +1745,11 @@ def _compact_contents(contents: list[dict[str, Any]], max_chars: int = 24000) ->
             if "functionResponse" in p:
                 fr = dict(p["functionResponse"])
                 res_s = json.dumps(fr.get("response") or {})
-                if len(res_s) > 700:
-                    fr["response"] = {"result": {"summary": res_s[:650] + "... [compacted]"}}
+                if len(res_s) > 1800:
+                    fr["response"] = {"result": {"summary": res_s[:1700] + "... [compacted]"}}
                 new_parts.append({"functionResponse": fr})
-            elif "text" in p and len(p["text"]) > 1500:
-                new_parts.append({"text": p["text"][:1400] + "... [compacted]"})
+            elif "text" in p and len(p["text"]) > 2400:
+                new_parts.append({"text": p["text"][:2300] + "... [compacted]"})
             else:
                 new_parts.append(p)
         out.append({"role": turn["role"], "parts": new_parts})
@@ -1843,6 +1856,7 @@ def call_gemini_stream(
     voice_mode: bool = False,
     voice_lang: str = "hi-IN",
     exclude_tools: set[str] | None = None,
+    tool_choice_override: str | None = None,
 ) -> tuple[list[dict[str, Any]], str]:
     """UltraEdge v6.0 Non-Gemini Frontier Multi-Brain Streaming Engine (OpenRouter: Nemotron 550B / 3.5 Super / Claude / DeepSeek / GPT)."""
     or_key = get_cfg("OPENROUTER_API_KEY") or OPENROUTER_KEY
@@ -1886,7 +1900,8 @@ def call_gemini_stream(
             "`save_memory` for permanent preferences, `schedule_task` for 24/7 VPS crons, and GitHub-style alerts when highlighting key info."
         )
 
-    compact_c = _compact_contents(contents, max_chars=45000)
+    compact_limit = 40000 if ":free" in model else 120000
+    compact_c = _compact_contents(contents, max_chars=compact_limit)
     oa_messages, has_img = _contents_to_openai_messages(sys_txt, compact_c)
     oa_tools = _build_openai_tools(exclude_tools=exclude_tools)
 
@@ -1917,10 +1932,10 @@ def call_gemini_stream(
                 "model": m,
                 "messages": oa_messages,
                 "tools": oa_tools,
-                "tool_choice": "auto",
+                "tool_choice": tool_choice_override or "auto",
                 "stream": True,
                 "temperature": 0.35,
-                "max_tokens": 4096,
+                "max_tokens": 16384,
                 "provider": {"sort": "throughput"},
             }
             if not voice_mode:
@@ -1948,9 +1963,10 @@ def call_gemini_stream(
                     )
                     streamed_text = ""
                     streamed_thought = ""
+                    finish_reason = ""
                     tool_acc: dict[int, dict[str, str]] = {}
 
-                    with urllib.request.urlopen(req, timeout=55) as r:
+                    with urllib.request.urlopen(req, timeout=120) as r:
                         for raw_line in r:
                             line = raw_line.decode("utf-8", errors="ignore").strip()
                             if not line.startswith("data:"):
@@ -1962,9 +1978,15 @@ def call_gemini_stream(
                                 chunk = json.loads(chunk_s)
                             except Exception:
                                 continue
+                            if chunk.get("error"):
+                                err_obj = chunk["error"]
+                                err_msg = err_obj.get("message") if isinstance(err_obj, dict) else str(err_obj)
+                                raise RuntimeError(f"OpenRouter stream error: {err_msg}")
                             choices = chunk.get("choices") or []
                             if not choices:
                                 continue
+                            if choices[0].get("finish_reason"):
+                                finish_reason = str(choices[0]["finish_reason"])
                             delta = choices[0].get("delta") or {}
 
                             r_txt = delta.get("reasoning") or delta.get("reasoning_content") or ""
@@ -1980,10 +2002,14 @@ def call_gemini_stream(
                                     emit("delta", {"text": streamed_text})
 
                             for tc in delta.get("tool_calls") or []:
-                                idx = int(tc.get("index", 0))
+                                raw_idx = tc.get("index")
+                                idx = int(raw_idx) if raw_idx is not None else 0
+                                tc_id = str(tc.get("id") or "")
+                                if idx in tool_acc and tc_id and tool_acc[idx]["id"] and tc_id != tool_acc[idx]["id"]:
+                                    idx = max(tool_acc.keys()) + 1
                                 slot = tool_acc.setdefault(idx, {"id": "", "name": "", "arguments": ""})
-                                if tc.get("id"):
-                                    slot["id"] = str(tc["id"])
+                                if tc_id:
+                                    slot["id"] = tc_id
                                 fn = tc.get("function") or {}
                                 if fn.get("name"):
                                     slot["name"] += str(fn["name"])
@@ -1995,16 +2021,25 @@ def call_gemini_stream(
                         collected_parts.append({"thought": True, "text": streamed_thought.strip()})
                     if streamed_text:
                         collected_parts.append({"text": streamed_text})
+                    has_tool_call = False
                     for idx in sorted(tool_acc.keys()):
                         slot = tool_acc[idx]
                         if not slot["name"]:
                             continue
+                        has_tool_call = True
+                        raw_args = (slot["arguments"] or "").strip()
                         try:
-                            parsed_args = json.loads(slot["arguments"] or "{}")
+                            parsed_args = json.loads(raw_args or "{}")
                             if not isinstance(parsed_args, dict):
                                 parsed_args = {}
-                        except Exception:
-                            parsed_args = {}
+                        except Exception as je:
+                            parsed_args = {
+                                "__malformed_json_error__": (
+                                    f"Tool '{slot['name']}' arguments JSON was truncated or malformed "
+                                    f"(finish_reason={finish_reason or 'unknown'}, chars={len(raw_args)}, err={je}). "
+                                    "Your tool call was too big or invalid JSON — split into smaller files/chunks or use edit_file / run_python."
+                                )
+                            }
                         collected_parts.append({
                             "functionCall": {
                                 "id": slot["id"] or f"call_{uuid.uuid4().hex[:10]}",
@@ -2012,8 +2047,14 @@ def call_gemini_stream(
                                 "args": parsed_args,
                             }
                         })
-                    if collected_parts:
+                    if streamed_text.strip() or has_tool_call:
                         return collected_parts, m
+                    if collected_parts and (finish_reason == "length" or attempt == 1):
+                        return collected_parts, m
+                    if collected_parts and attempt == 0:
+                        last_err = f"{m}: thought-only response (finish_reason={finish_reason})"
+                        time.sleep(0.6)
+                        continue
                     last_err = f"{m}: empty response"
                     break
                 except urllib.error.HTTPError as he:
@@ -2029,6 +2070,7 @@ def call_gemini_stream(
                             continue
                         break
                     if he.code == 400 and attempt == 0:
+                        payload_obj["max_tokens"] = 8192
                         payload_obj.pop("tool_choice", None)
                         payload_obj.pop("reasoning", None)
                         payload_obj.pop("provider", None)
@@ -2151,11 +2193,23 @@ def run_agent_stream(
     t_start = time.time()
     ctx = {"conv_id": conv_id, "model": model, "emit": emit, "emit_lock": threading.Lock()}
 
-    max_steps = 60 if eff_mode in ("goal", "boost") else 30
+    max_steps = 65 if eff_mode in ("goal", "boost") else 45
+    active_model = model
+    active_mode = eff_mode
+    empty_nudges = 0
+    stall_nudges = 0
+    stall_re = re.compile(
+        r"\b(?:ab\s+(?:main\s+)?.*?(?:likhta|banata|likh\s+raha|bana\s+raha|shuru\s+karta|test\s+karta|deploy\s+karta)\s*hoon|"
+        r"let\s+me\s+(?:now\s+)?(?:write|build|create|implement|run)|"
+        r"now\s+(?:let\s+me|i(?:'ll|\s+will))\s+(?:write|build|create|implement))\b",
+        re.IGNORECASE,
+    )
     try:
         for step_idx in range(max_steps):
             emit("status", {"message": "Thinking..." if step_idx == 0 else f"Working (step {step_idx + 1})..."})
-            parts, used_model = call_gemini_stream(model, contents, eff_mode, emit=emit, t_start=t_start, voice_mode=voice_mode, voice_lang=voice_lang)
+            parts, used_model = call_gemini_stream(
+                active_model, contents, active_mode, emit=emit, t_start=t_start, voice_mode=voice_mode, voice_lang=voice_lang
+            )
             contents.append({"role": "model", "parts": parts})
 
             for p in parts:
@@ -2166,7 +2220,55 @@ def run_agent_stream(
             text_chunks = [p["text"] for p in parts if "text" in p and not p.get("thought")]
 
             if not fn_calls:
-                final_text = "".join(text_chunks).strip() or "(Done)"
+                text_out = "".join(text_chunks).strip()
+                if not text_out:
+                    if empty_nudges < 2 and step_idx < max_steps - 2:
+                        empty_nudges += 1
+                        # Lower reasoning effort on first retry so output tokens go to tool call/answer; switch model on 2nd
+                        active_mode = "fast"
+                        if empty_nudges == 2:
+                            alts = [m for m in FALLBACK_MODELS if m != active_model]
+                            if alts:
+                                active_model = alts[0]
+                        emit("status", {"message": "Resuming UltraEdge response..."})
+                        contents.append({
+                            "role": "user",
+                            "parts": [{"text": "Your last step returned only internal thinking with empty visible output and no tool call. Do NOT stop empty-handed. Immediately call the required tool(s) NOW or provide the complete verified Hinglish reply."}],
+                        })
+                        continue
+                    done_tools = [s["tool"] for s in steps if s.get("status") == "done"]
+                    err_tools = [s["tool"] for s in steps if s.get("status") == "error"]
+                    if steps:
+                        final_text = (
+                            f"Kaam ke {len(steps)} steps chale ({len(done_tools)} ok, {len(err_tools)} error), "
+                            "par AI ne final summary emit nahi kiya. Ek baar **continue** likho ya retry karo — main wahin se aage complete karunga."
+                        )
+                    else:
+                        final_text = "AI model ne empty response bheja tha — ek baar dobara bhejo, turant jawab milega."
+                    break
+
+                has_done_write = any(
+                    s.get("tool") in ("write_file", "edit_file", "create_artifact", "ask_question") and s.get("status") == "done"
+                    for s in steps
+                )
+                if (
+                    not voice_mode
+                    and stall_nudges < 2
+                    and step_idx < max_steps - 3
+                    and len(text_out) < 340
+                    and not text_out.rstrip().endswith("?")
+                    and not has_done_write
+                    and stall_re.search(text_out)
+                ):
+                    stall_nudges += 1
+                    emit("status", {"message": "Executing next step..."})
+                    contents.append({
+                        "role": "user",
+                        "parts": [{"text": "Do NOT stop after announcing what you are about to do. Call the actual tool(s) (`write_file`, `edit_file`, `run_python`, `run_command`) IMMEDIATELY in this turn and verify the result before replying."}],
+                    })
+                    continue
+
+                final_text = text_out
                 break
 
             fn_responses: list[dict[str, Any]] = []
@@ -2175,12 +2277,16 @@ def run_agent_stream(
                 fname = str(fc.get("name") or "")
                 fargs = fc.get("args") or {}
                 call_id = fc.get("id")
-                step_rec: dict[str, Any] = {"tool": fname, "args": fargs, "status": "running"}
+                disp_args = {"_truncated_json_error": True} if (isinstance(fargs, dict) and "__malformed_json_error__" in fargs) else fargs
+                step_rec: dict[str, Any] = {"tool": fname, "args": disp_args, "status": "running"}
                 steps.append(step_rec)
-                emit("tool_call", {"index": len(steps) - 1, "tool": fname, "args": fargs})
+                emit("tool_call", {"index": len(steps) - 1, "tool": fname, "args": disp_args})
 
-                fn = TOOL_REGISTRY.get(fname)
-                result = fn(fargs, ctx) if fn else {"error": f"Unknown tool: {fname}"}
+                if isinstance(fargs, dict) and "__malformed_json_error__" in fargs:
+                    result = {"error": fargs["__malformed_json_error__"]}
+                else:
+                    fn = TOOL_REGISTRY.get(fname)
+                    result = fn(fargs, ctx) if fn else {"error": f"Unknown tool: {fname}"}
 
                 if isinstance(result, dict) and result.get("_vision_b64"):
                     vision_items.append((str(result["_vision_b64"]), str(result.get("_vision_mime") or "image/jpeg")))
@@ -2204,15 +2310,32 @@ def run_agent_stream(
                 final_text = "".join(text_chunks).strip() or "Upar me se koi option tap karo:"
                 break
             contents.append({"role": "user", "parts": fn_responses})
+            if step_idx == max_steps - 2:
+                contents.append({
+                    "role": "user",
+                    "parts": [{"text": "You are at the final step limit. Wrap up immediately and give the user a clear, verified Hinglish summary of what was completed and what remains."}],
+                })
             for vb64, vmime in vision_items[:1]:
                 contents.append({
                     "role": "user",
                     "parts": [{"inlineData": {"mimeType": vmime, "data": vb64}}, {"text": "Visual capture attached. Coordinates match macOS logical screen pixels 1:1."}],
                 })
-            contents = _compact_contents(contents, max_chars=45000)
+            compact_limit = 40000 if ":free" in active_model else 120000
+            contents = _compact_contents(contents, max_chars=compact_limit)
         else:
             if not final_text:
-                final_text = "Steps complete ho gaye — upar details check kar lo!"
+                try:
+                    contents.append({
+                        "role": "user",
+                        "parts": [{"text": "Step limit reached. Summarize all completed work, verified outputs, and any remaining next step clearly in Hinglish (no tool calls)."}],
+                    })
+                    sum_parts, used_model = call_gemini_stream(
+                        active_model, contents, "fast", emit=emit, t_start=t_start, voice_mode=voice_mode, voice_lang=voice_lang, tool_choice_override="none"
+                    )
+                    sum_txt = "".join(p["text"] for p in sum_parts if "text" in p and not p.get("thought")).strip()
+                    final_text = sum_txt or f"{len(steps)} steps complete ho gaye — upar progress details check kar lo!"
+                except Exception:
+                    final_text = f"{len(steps)} steps complete ho gaye — upar progress details check kar lo!"
     except Exception as exc:
         print(f"[ULTRAEDGE FALLBACK] {exc}", flush=True)
         final_text = f"UltraEdge brain temporary busy tha ({str(exc)[:110]}) — ek baar **dobara send** karo, turant auto-switch hokar chal jayega!"
@@ -2306,7 +2429,7 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/health":
-            return self._send_json(200, {"ok": True, "app": "UltraEdge AI", "version": "8.5", "ui_version": UI_VERSION, "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1", "models": AVAILABLE_MODELS, "default_model": DEFAULT_MODEL})
+            return self._send_json(200, {"ok": True, "app": "UltraEdge AI", "version": "8.6", "ui_version": UI_VERSION, "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1", "models": AVAILABLE_MODELS, "default_model": DEFAULT_MODEL})
 
         if path == "/api/ui-version":
             return self._send_json(200, {"ok": True, "ui_version": UI_VERSION})
@@ -2422,7 +2545,7 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
             return self._send_json(200, {
                 "ok": True,
                 "app": "UltraEdge AI",
-                "version": "8.5",
+                "version": "8.6",
                 "ui_version": UI_VERSION,
                 "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1",
                 "live_ws_port": int(os.environ.get("MY_AGENT_LIVE_PORT", "8089")),
@@ -2588,6 +2711,15 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
             def worker() -> None:
                 try:
                     run_agent_stream(cid, text, model, mode, img_b64, img_mime, emit, voice_mode=voice_mode, voice_lang=voice_lang)
+                except Exception as exc:
+                    print(f"[ULTRAEDGE STREAM FATAL] {exc}", flush=True)
+                    emit("done", {
+                        "content": f"Server error aaya tha ({str(exc)[:110]}) — ek baar dobara send karo!",
+                        "steps": [],
+                        "thought": "",
+                        "thought_sec": 0.0,
+                        "model": model,
+                    })
                 finally:
                     q.put(None)
 

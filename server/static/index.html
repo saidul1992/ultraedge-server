@@ -534,7 +534,7 @@
   <h1 class="lock-h1">Antigravity · UltraEdge</h1>
   <p class="lock-sub">Enter PIN to unlock workspace</p>
   <div class="pin-card">
-    <input id="pinInput" class="pin-input" type="password" inputmode="numeric" maxlength="10" placeholder="••••••" autocomplete="off" />
+    <input id="pinInput" class="pin-input" type="password" inputmode="numeric" maxlength="10" placeholder="••••••" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
     <button id="pinBtn" class="btn-unlock">Unlock</button>
     <div id="lockErr" class="lock-err"></div>
   </div>
@@ -608,7 +608,7 @@
           <span style="font-size:12px;color:var(--muted);flex:1;">Image attached</span>
           <button class="sm-btn red" id="imgRmBtn">Remove</button>
         </div>
-        <textarea id="msgInput" class="composer-ta" rows="1" placeholder="Ask anything, @ to mention, / for actions"></textarea>
+        <textarea id="msgInput" class="composer-ta" rows="1" placeholder="Ask anything, @ to mention, / for actions" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false"></textarea>
         <div class="comp-toolbar">
           <div class="comp-l">
             <input type="file" id="imgInput" accept="image/*" style="display:none" />
@@ -689,7 +689,7 @@
           <button class="sm-btn green" id="edRunBtn" style="display:none;" onclick="runEdFile()">▶</button>
           <button class="sm-btn blue" onclick="saveEdFile()">Save</button>
         </div>
-        <textarea id="edTa" class="ed-ta" spellcheck="false"></textarea>
+        <textarea id="edTa" class="ed-ta" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
       </div>
     </div>
 
@@ -699,7 +699,7 @@
 </div>
       <div class="term-in-row">
         <span style="color:var(--accent);font-family:var(--mono);">$</span>
-        <input id="termIn" class="term-in" placeholder="ls -la, python3..." autocomplete="off" />
+        <input id="termIn" class="term-in" placeholder="ls -la, python3..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
         <button class="sm-btn blue" onclick="runTerm()">Run</button>
       </div>
     </div>
@@ -774,7 +774,7 @@
 </div>
 
 <script>
-const UI_VERSION = "8.5.0";
+const UI_VERSION = "8.6.0";
 const API = window.location.origin;
 let TOKEN = localStorage.getItem("my_agent_token") || "";
 let CONV_ID = localStorage.getItem("my_agent_conv") || "";
@@ -1166,71 +1166,75 @@ async function sendMessage() {
     if (!resp.ok) throw new Error("HTTP " + resp.status);
     const reader = resp.body.getReader(), dec = new TextDecoder();
     let buf = "", evt = "";
+    const handleSseLine = (line) => {
+      if (line.startsWith(":")) return; // SSE keepalive heartbeat
+      if (line.startsWith("event:")) evt = line.slice(6).trim();
+      else if (line.startsWith("data:")) {
+        let d = {}; try { d = JSON.parse(line.slice(5).trim()); } catch (_) {}
+        if (evt === "status") { stEl.style.display = "inline-flex"; stEl.querySelector("span:last-child").textContent = d.message || "Working..."; }
+        else if (evt === "delta" && d.text) {
+          stEl.style.display = "none";
+          outEl.innerHTML = renderMd(d.text);
+        } else if (evt === "thought" && d.text) {
+          const box = makeThought(d.text, d.sec);
+          if (thEl) thEl.replaceWith(box); else aw.insertBefore(box, slEl);
+          thEl = box;
+        } else if (evt === "tool_call") {
+          outEl.innerHTML = "";
+          stEl.style.display = "inline-flex";
+          stEl.querySelector("span:last-child").textContent = niceToolLabel(d.tool) + "...";
+          liveArgs[d.index] = d.args || {};
+          const card = makeStep({ tool: d.tool, args: d.args, status: "running" });
+          liveCards[d.index] = card;
+          if (!slEl.dataset.grp) {
+            slEl.appendChild(card);
+            if (slEl.children.length > 1) {
+              const existing = Array.from(slEl.children);
+              slEl.innerHTML = ""; slEl.dataset.grp = "1";
+              const grp = document.createElement("div"); grp.className = "steps-group";
+              grp.innerHTML = `<div class="steps-group-hdr"><span><span class="s-dot running" style="display:inline-block;margin-right:7px;"></span><span class="grp-lbl">Progress updates (${existing.length} steps)</span></span><span>▾</span></div><div class="steps-group-body"></div>`;
+              const body = grp.querySelector(".steps-group-body");
+              existing.forEach(c => body.appendChild(c));
+              grp.querySelector(".steps-group-hdr").onclick = () => grp.classList.toggle("open");
+              slEl.appendChild(grp);
+            }
+          } else {
+            const body = slEl.querySelector(".steps-group-body");
+            if (body) { body.appendChild(card); slEl.querySelector(".grp-lbl").textContent = `Progress updates (${body.children.length} steps)`; }
+          }
+        } else if (evt === "tool_result") {
+          const card = makeStep({ tool: d.tool, args: liveArgs[d.index] || {}, status: d.status, result: d.result });
+          if (liveCards[d.index]) liveCards[d.index].replaceWith(card);
+          liveCards[d.index] = card;
+        } else if (evt === "done") {
+          gotDone = true;
+          stEl.remove();
+          const grpHdrDot = slEl.querySelector(".steps-group-hdr .s-dot");
+          const grpBody = slEl.querySelector(".steps-group-body");
+          if (grpHdrDot) grpHdrDot.className = "s-dot done";
+          if (grpBody && slEl.querySelector(".grp-lbl")) slEl.querySelector(".grp-lbl").textContent = `Worked through ${grpBody.children.length} steps`;
+          BUSY = false; ABORT_CTRL = null;
+          $("sendBtn").classList.remove("stop");
+          $("sendBtn").innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>`;
+          if (d.thought && !thEl) { thEl = makeThought(d.thought, d.thought_sec); aw.insertBefore(thEl, slEl); }
+          outEl.innerHTML = renderMd(d.content || "");
+          const acts = document.createElement("div"); acts.className = "msg-actions";
+          const cp = document.createElement("button"); cp.className = "act-link"; cp.textContent = "Copy";
+          cp.onclick = () => copyText(d.content || "", cp);
+          acts.appendChild(cp); aw.appendChild(acts);
+        }
+        wrap.scrollTop = wrap.scrollHeight;
+      }
+    };
     while (true) {
       const { value, done } = await reader.read();
       if (done) break;
       buf += dec.decode(value, { stream: true });
       const lines = buf.split("\n"); buf = lines.pop() || "";
-      for (const line of lines) {
-        if (line.startsWith(":")) continue; // SSE keepalive heartbeat
-        if (line.startsWith("event:")) evt = line.slice(6).trim();
-        else if (line.startsWith("data:")) {
-          let d = {}; try { d = JSON.parse(line.slice(5).trim()); } catch (_) {}
-          if (evt === "status") { stEl.style.display = "inline-flex"; stEl.querySelector("span:last-child").textContent = d.message || "Working..."; }
-          else if (evt === "delta" && d.text) {
-            stEl.style.display = "none";
-            outEl.innerHTML = renderMd(d.text);
-          } else if (evt === "thought" && d.text) {
-            const box = makeThought(d.text, d.sec);
-            if (thEl) thEl.replaceWith(box); else aw.insertBefore(box, slEl);
-            thEl = box;
-          } else if (evt === "tool_call") {
-            stEl.style.display = "inline-flex";
-            stEl.querySelector("span:last-child").textContent = niceToolLabel(d.tool) + "...";
-            liveArgs[d.index] = d.args || {};
-            const card = makeStep({ tool: d.tool, args: d.args, status: "running" });
-            liveCards[d.index] = card;
-            if (!slEl.dataset.grp) {
-              slEl.appendChild(card);
-              if (slEl.children.length > 1) {
-                const existing = Array.from(slEl.children);
-                slEl.innerHTML = ""; slEl.dataset.grp = "1";
-                const grp = document.createElement("div"); grp.className = "steps-group";
-                grp.innerHTML = `<div class="steps-group-hdr"><span><span class="s-dot running" style="display:inline-block;margin-right:7px;"></span><span class="grp-lbl">Progress updates (${existing.length} steps)</span></span><span>▾</span></div><div class="steps-group-body"></div>`;
-                const body = grp.querySelector(".steps-group-body");
-                existing.forEach(c => body.appendChild(c));
-                grp.querySelector(".steps-group-hdr").onclick = () => grp.classList.toggle("open");
-                slEl.appendChild(grp);
-              }
-            } else {
-              const body = slEl.querySelector(".steps-group-body");
-              if (body) { body.appendChild(card); slEl.querySelector(".grp-lbl").textContent = `Progress updates (${body.children.length} steps)`; }
-            }
-          } else if (evt === "tool_result") {
-            const card = makeStep({ tool: d.tool, args: liveArgs[d.index] || {}, status: d.status, result: d.result });
-            if (liveCards[d.index]) liveCards[d.index].replaceWith(card);
-            liveCards[d.index] = card;
-          } else if (evt === "done") {
-            gotDone = true;
-            stEl.remove();
-            const grpHdrDot = slEl.querySelector(".steps-group-hdr .s-dot");
-            const grpBody = slEl.querySelector(".steps-group-body");
-            if (grpHdrDot) grpHdrDot.className = "s-dot done";
-            if (grpBody && slEl.querySelector(".grp-lbl")) slEl.querySelector(".grp-lbl").textContent = `Worked through ${grpBody.children.length} steps`;
-            BUSY = false; ABORT_CTRL = null;
-            $("sendBtn").classList.remove("stop");
-            $("sendBtn").innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>`;
-            if (d.thought && !thEl) { thEl = makeThought(d.thought, d.thought_sec); aw.insertBefore(thEl, slEl); }
-            outEl.innerHTML = renderMd(d.content || "");
-            const acts = document.createElement("div"); acts.className = "msg-actions";
-            const cp = document.createElement("button"); cp.className = "act-link"; cp.textContent = "Copy";
-            cp.onclick = () => copyText(d.content || "", cp);
-            acts.appendChild(cp); aw.appendChild(acts);
-          }
-          wrap.scrollTop = wrap.scrollHeight;
-        }
-      }
+      for (const line of lines) handleSseLine(line);
     }
+    if (buf.trim()) handleSseLine(buf);
+    if (!gotDone) throw new Error("Stream closed before completion");
   }
 
   try {
@@ -1496,7 +1500,10 @@ window.pickSlash = (cmd) => { $("msgInput").value = cmd + " "; $("slashMenu").st
 
 $("pinBtn").onclick = doLogin; $("pinInput").addEventListener("keydown", e => { if (e.key === "Enter") doLogin(); });
 $("sendBtn").onclick = sendMessage;
-$("msgInput").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } });
+$("msgInput").addEventListener("keydown", e => {
+  if (e.isComposing || e.keyCode === 229) return;
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+});
 $("termIn").addEventListener("keydown", e => { if (e.key === "Enter") runTerm(); });
 $("histBtn").onclick = openHist; $("wsOpenBtn").onclick = openWs; $("overlay").onclick = closeDrawers;
 $("reloadUiBtn").onclick = () => {
