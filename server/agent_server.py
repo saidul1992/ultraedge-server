@@ -44,7 +44,7 @@ from typing import Any
 IST = timezone(timedelta(hours=5, minutes=30))
 APP_DIR = Path(__file__).resolve().parent
 STATIC_DIR = APP_DIR / "static"
-UI_VERSION = "9.0.0"
+UI_VERSION = "9.2.0"
 
 _MAC_ENV_PATH = Path.home() / ".ultraedge_mac.env"
 if _MAC_ENV_PATH.is_file():
@@ -84,9 +84,8 @@ AVAILABLE_MODELS = [
 DEFAULT_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
 FALLBACK_MODELS = [
     "nvidia/nemotron-3-ultra-550b-a55b:free",
-    "nvidia/nemotron-3.5-super-vl:free",
     "meta/muse-ember-1.1:free",
-    "google/gemma-4-31b-it:free",
+    "nvidia/nemotron-3.5-super-vl:free",
     "openrouter/free",
     "google/gemini-4-hydrogen",
     "google/gemini-3.8-flash",
@@ -94,6 +93,7 @@ FALLBACK_MODELS = [
     "anthropic/claude-sonnet-5.5",
     "deepseek/deepseek-v4-pro-0813",
     "openai/gpt-5.6-luna-pro",
+    "google/gemma-4-31b-it:free",
 ]
 
 DANGEROUS_SHELL_PATTERNS = [
@@ -153,6 +153,33 @@ APKS_DIR = (STATIC_DIR / "apks").resolve()
 WORKSPACE_DIR.mkdir(parents=True, exist_ok=True)
 APKS_DIR.mkdir(parents=True, exist_ok=True)
 DB_LOCK = threading.Lock()
+CONV_CANCEL_LOCK = threading.Lock()
+CONV_CANCELS: dict[str, threading.Event] = {}
+
+
+class _CancelledError(Exception):
+    pass
+
+
+def _register_conv_cancel(conv_id: str) -> threading.Event:
+    ev = threading.Event()
+    with CONV_CANCEL_LOCK:
+        prev = CONV_CANCELS.get(conv_id)
+        if prev is not None:
+            prev.set()
+        CONV_CANCELS[conv_id] = ev
+    return ev
+
+
+def _cancel_conv(conv_id: str) -> None:
+    with CONV_CANCEL_LOCK:
+        ev = CONV_CANCELS.get(conv_id)
+        if ev is not None:
+            ev.set()
+    threading.Thread(
+        target=lambda: _vps_bridge_call("POST", "/bridge/cancel-jobs", {}, timeout=4),
+        daemon=True,
+    ).start()
 
 try:
     import edge_tts  # type: ignore
@@ -609,11 +636,11 @@ def tool_run_python(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any
     code = str(args.get("code") or "")
     cwd = str(args.get("cwd") or "/root/delta-exchange-mcp").strip()
     env_tgt = str(args.get("env") or "auto").strip().lower()
-    t_sec = min(600, max(10, int(args.get("timeout") or 300)))
+    t_sec = min(180, max(10, int(args.get("timeout") or 90)))
     if not code.strip():
         return {"error": "code is required"}
     if env_tgt != "local":
-        res = _vps_bridge_call("POST", "/bridge/python", {"code": code, "cwd": cwd, "timeout": min(300, t_sec)}, timeout=310)
+        res = _vps_bridge_call("POST", "/bridge/python", {"code": code, "cwd": cwd, "timeout": t_sec}, timeout=t_sec + 12)
         if res is not None:
             return res
     try:
@@ -636,14 +663,14 @@ def tool_run_command(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, An
     cmd = str(args.get("command") or "").strip()
     cwd = str(args.get("cwd") or "/root/delta-exchange-mcp").strip()
     target = str(args.get("target") or "vps").strip().lower()
-    t_sec = min(600, max(10, int(args.get("timeout") or 300)))
+    t_sec = min(180, max(10, int(args.get("timeout") or 90)))
     if not cmd:
         return {"error": "command is required"}
     for pat in DANGEROUS_SHELL_PATTERNS:
         if re.search(pat, cmd, re.IGNORECASE):
             return {"error": "Blocked destructive OS command for safety."}
     if target != "mac":
-        res = _vps_bridge_call("POST", "/bridge/cmd", {"command": cmd, "cwd": cwd, "timeout": min(300, t_sec)}, timeout=310)
+        res = _vps_bridge_call("POST", "/bridge/cmd", {"command": cmd, "cwd": cwd, "timeout": t_sec}, timeout=t_sec + 12)
         if res is not None:
             return res
     try:
@@ -1716,10 +1743,11 @@ MANDATORY BEHAVIOR & WORKFLOWS:
    - **Live Chrome Control:** Call `mac_browser(action='open' | 'list_tabs' | 'read_page' | 'click_text' | 'fill_input' | 'run_js')` to interact directly inside the user's real logged-in Google Chrome browser!
    - **Parallel Teams (`/teamwork`, `/swarm`):** For big multi-part research, coding, or audit tasks, call `spawn_subagents` to execute up to 4 specialized workers in parallel and synthesize their verified outputs!
    - **USB Android Phone Fixing:** Call `android_adb(action='devices' | 'diagnostics' | 'fix_audio_vibration' | 'shell' | 'install_apk')` for USB-connected Android phones (Moto G64 etc.).
-6. **Anti-Stall Execution & Efficiency Rules (CRITICAL):**
-   - **NEVER announce work and stop:** NEVER end a turn with prose like `"Ab main X likhta hoon / banata hoon"` without actually calling `write_file`/`edit_file`/`run_python` in the SAME turn!
-   - **Fast Recon (1-3 Steps):** Batch exploratory checks into 1-3 focused `run_command`/`read_file` calls, then IMMEDIATELY start writing code and running/verifying it. Do NOT waste 20+ steps running tiny `ls`/`sed`/`grep` calls one by one.
-   - **Never Leave Empty Output:** Every final turn must report verified results clearly in Hinglish.
+6. **Anti-Stall Execution & Speed Rules (CRITICAL):**
+   - **NEVER announce work and stop:** NEVER end a turn with prose like `"Ab main X likhta/banata/add/update/fix karta hoon"` without actually calling `write_file`/`edit_file`/`run_python` in the SAME turn!
+   - **Fast Recon (Max 1-3 Steps):** Batch exploratory checks into 1-2 focused `run_command`/`read_file` calls, then IMMEDIATELY write & verify code. NEVER waste 10-20 steps doing sequential tiny reads (`sed`/`grep`/`read_file` one by one).
+   - **Protect 1-vCPU 454MB VPS:** Cloud VPS runs live trading bots (`delta-smc-bot`, `delta-bot-acc2`, `fyers-nse-options`). Keep backtest scripts lean (`<= 30-45s`, precompute indicators once, max 20 configs per run) — NEVER run heavy multi-minute grid searches on VPS!
+   - **Finish Within Time Budget (< 2-3 min):** Aim to complete normal tasks in 3-10 steps; never leave empty output.
 7. **Antigravity-Grade Truthfulness, File Provenance & Accuracy (STRICT):**
    - **Never Guess or Fabricate:** Only cite file paths, symbol names, numbers, implemented logic, and test/command outputs that you DIRECTLY observed in files you read or tool outputs you ran. If something wasn't checked, say so clearly instead of guessing.
    - **Verify File Ownership & Timestamps First:** Before blaming another agent or claiming when/why a file was created, run `ls -l --time-style=full-iso <file>` and read the code. NEVER confuse your own earlier research scripts with Antigravity's production setup (`fyers_nse_options_bot.py` / `oracle_omni_acc1.py` / `titan_dualbook_acc2.py`).
@@ -1745,16 +1773,16 @@ def _strip_thought_sigs(contents: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return cleaned
 
 
-def _compact_contents(contents: list[dict[str, Any]], max_chars: int = 90000) -> list[dict[str, Any]]:
-    """Shrink old tool responses only if total context grows very large."""
+def _compact_contents(contents: list[dict[str, Any]], max_chars: int = 60000) -> list[dict[str, Any]]:
+    """Shrink old tool responses when context grows so LLM calls stay fast and never stall."""
     total = len(json.dumps(contents))
     if total <= max_chars:
         return contents
     out = []
     n = len(contents)
     for idx, turn in enumerate(contents):
-        # Keep the last 10 turns untouched so agent never loses recent recon/tool output!
-        if idx >= n - 10:
+        # Keep only the last 4 turns uncompacted so tool outputs stay lean & fast!
+        if idx >= n - 4:
             out.append(turn)
             continue
         new_parts = []
@@ -1762,11 +1790,11 @@ def _compact_contents(contents: list[dict[str, Any]], max_chars: int = 90000) ->
             if "functionResponse" in p:
                 fr = dict(p["functionResponse"])
                 res_s = json.dumps(fr.get("response") or {})
-                if len(res_s) > 1800:
-                    fr["response"] = {"result": {"summary": res_s[:1700] + "... [compacted]"}}
+                if len(res_s) > 900:
+                    fr["response"] = {"result": {"summary": res_s[:800] + "... [compacted]"}}
                 new_parts.append({"functionResponse": fr})
-            elif "text" in p and len(p["text"]) > 2400:
-                new_parts.append({"text": p["text"][:2300] + "... [compacted]"})
+            elif "text" in p and len(p["text"]) > 1600:
+                new_parts.append({"text": p["text"][:1500] + "... [compacted]"})
             else:
                 new_parts.append(p)
         out.append({"role": turn["role"], "parts": new_parts})
@@ -1874,6 +1902,7 @@ def call_gemini_stream(
     voice_lang: str = "hi-IN",
     exclude_tools: set[str] | None = None,
     tool_choice_override: str | None = None,
+    cancel_ev: threading.Event | None = None,
 ) -> tuple[list[dict[str, Any]], str]:
     """UltraEdge v6.0 Non-Gemini Frontier Multi-Brain Streaming Engine (OpenRouter: Nemotron 550B / 3.5 Super / Claude / DeepSeek / GPT)."""
     or_key = get_cfg("OPENROUTER_API_KEY") or OPENROUTER_KEY
@@ -1917,7 +1946,7 @@ def call_gemini_stream(
             "`save_memory` for permanent preferences, `schedule_task` for 24/7 VPS crons, and GitHub-style alerts when highlighting key info."
         )
 
-    compact_limit = 40000 if ":free" in model else 120000
+    compact_limit = 28000 if ":free" in model else 65000
     compact_c = _compact_contents(contents, max_chars=compact_limit)
     oa_messages, has_img = _contents_to_openai_messages(sys_txt, compact_c)
     oa_tools = _build_openai_tools(exclude_tools=exclude_tools)
@@ -1949,164 +1978,186 @@ def call_gemini_stream(
     last_err = "Temporary AI capacity issue."
     url = "https://openrouter.ai/api/v1/chat/completions"
 
-    for pass_num in range(2):
-        if pass_num == 1:
-            if emit:
-                emit("status", {"message": "Auto-switching UltraEdge brain..."})
-            time.sleep(2.0)
-
-        for m in models_to_try:
-            payload_obj: dict[str, Any] = {
-                "model": m,
-                "messages": oa_messages,
-                "tools": oa_tools,
-                "tool_choice": tool_choice_override or "auto",
-                "stream": True,
-                "temperature": 0.25,
-                "max_tokens": 16384,
-                "provider": {"sort": "throughput"},
-            }
-            if not voice_mode:
-                if mode in ("boost", "goal"):
-                    payload_obj["reasoning"] = {"effort": "high"}
-                elif mode == "planning":
-                    payload_obj["reasoning"] = {"effort": "medium"}
-                else:
-                    # Medium reasoning in default mode prevents careless coding/backtest bugs
-                    payload_obj["reasoning"] = {"effort": "medium"}
-            else:
+    for m in models_to_try:
+        if cancel_ev is not None and cancel_ev.is_set():
+            raise _CancelledError("Cancelled by user.")
+        payload_obj: dict[str, Any] = {
+            "model": m,
+            "messages": oa_messages,
+            "tools": oa_tools,
+            "tool_choice": tool_choice_override or "auto",
+            "stream": True,
+            "temperature": 0.25,
+            "max_tokens": 16384,
+            "provider": {"sort": "throughput"},
+        }
+        if not voice_mode:
+            if mode in ("boost", "goal"):
+                payload_obj["reasoning"] = {"effort": "high"}
+            elif mode == "planning":
+                payload_obj["reasoning"] = {"effort": "medium"}
+            elif ":free" in m:
+                # Free models can burn 40-90s on reasoning tokens in fast mode; keep low for snappy tool calls
                 payload_obj["reasoning"] = {"effort": "low"}
-            for attempt in range(2):
-                try:
-                    req = urllib.request.Request(
-                        url,
-                        data=json.dumps(payload_obj).encode("utf-8"),
-                        headers={
-                            "Authorization": f"Bearer {or_key}",
-                            "Content-Type": "application/json",
-                            "HTTP-Referer": "https://ultraedge-ai.onrender.com",
-                            "X-Title": "UltraEdge AI",
-                            "User-Agent": "UltraEdge/6.0",
-                        },
-                    )
-                    streamed_text = ""
-                    streamed_thought = ""
-                    finish_reason = ""
-                    tool_acc: dict[int, dict[str, str]] = {}
+            else:
+                payload_obj["reasoning"] = {"effort": "medium"}
+        else:
+            payload_obj["reasoning"] = {"effort": "low"}
 
-                    with urllib.request.urlopen(req, timeout=120) as r:
-                        for raw_line in r:
-                            line = raw_line.decode("utf-8", errors="ignore").strip()
-                            if not line.startswith("data:"):
-                                continue
-                            chunk_s = line[5:].strip()
-                            if not chunk_s or chunk_s == "[DONE]":
-                                continue
-                            try:
-                                chunk = json.loads(chunk_s)
-                            except Exception:
-                                continue
-                            if chunk.get("error"):
-                                err_obj = chunk["error"]
-                                err_msg = err_obj.get("message") if isinstance(err_obj, dict) else str(err_obj)
-                                raise RuntimeError(f"OpenRouter stream error: {err_msg}")
-                            choices = chunk.get("choices") or []
-                            if not choices:
-                                continue
-                            if choices[0].get("finish_reason"):
-                                finish_reason = str(choices[0]["finish_reason"])
-                            delta = choices[0].get("delta") or {}
+        for attempt in range(2):
+            if cancel_ev is not None and cancel_ev.is_set():
+                raise _CancelledError("Cancelled by user.")
+            try:
+                req = urllib.request.Request(
+                    url,
+                    data=json.dumps(payload_obj).encode("utf-8"),
+                    headers={
+                        "Authorization": f"Bearer {or_key}",
+                        "Content-Type": "application/json",
+                        "HTTP-Referer": "https://ultraedge-ai.onrender.com",
+                        "X-Title": "UltraEdge AI",
+                        "User-Agent": "UltraEdge/9.2",
+                    },
+                )
+                streamed_text = ""
+                streamed_thought = ""
+                finish_reason = ""
+                tool_acc: dict[int, dict[str, str]] = {}
+                call_start = time.time()
+                last_delta_ts = call_start
 
-                            r_txt = delta.get("reasoning") or delta.get("reasoning_content") or ""
-                            if r_txt:
-                                streamed_thought += r_txt
-                                if emit:
-                                    emit("thought", {"text": streamed_thought.strip(), "sec": round(time.time() - t_start, 1)})
-
-                            c_txt = delta.get("content") or ""
-                            if c_txt:
-                                streamed_text += c_txt
-                                if emit:
-                                    emit("delta", {"text": streamed_text})
-
-                            for tc in delta.get("tool_calls") or []:
-                                raw_idx = tc.get("index")
-                                idx = int(raw_idx) if raw_idx is not None else 0
-                                tc_id = str(tc.get("id") or "")
-                                if idx in tool_acc and tc_id and tool_acc[idx]["id"] and tc_id != tool_acc[idx]["id"]:
-                                    idx = max(tool_acc.keys()) + 1
-                                slot = tool_acc.setdefault(idx, {"id": "", "name": "", "arguments": ""})
-                                if tc_id:
-                                    slot["id"] = tc_id
-                                fn = tc.get("function") or {}
-                                if fn.get("name"):
-                                    slot["name"] += str(fn["name"])
-                                if fn.get("arguments"):
-                                    slot["arguments"] += str(fn["arguments"])
-
-                    collected_parts: list[dict[str, Any]] = []
-                    if streamed_thought.strip():
-                        collected_parts.append({"thought": True, "text": streamed_thought.strip()})
-                    if streamed_text:
-                        collected_parts.append({"text": streamed_text})
-                    has_tool_call = False
-                    for idx in sorted(tool_acc.keys()):
-                        slot = tool_acc[idx]
-                        if not slot["name"]:
+                with urllib.request.urlopen(req, timeout=55) as r:
+                    for raw_line in r:
+                        if cancel_ev is not None and cancel_ev.is_set():
+                            raise _CancelledError("Cancelled by user.")
+                        now_t = time.time()
+                        if now_t - last_delta_ts > 50.0 or now_t - call_start > 105.0:
+                            raise TimeoutError(f"Upstream stream stalled ({int(now_t - last_delta_ts)}s idle)")
+                        line = raw_line.decode("utf-8", errors="ignore").strip()
+                        if not line.startswith("data:"):
                             continue
-                        has_tool_call = True
-                        raw_args = (slot["arguments"] or "").strip()
+                        chunk_s = line[5:].strip()
+                        if not chunk_s or chunk_s == "[DONE]":
+                            continue
                         try:
-                            parsed_args = json.loads(raw_args or "{}")
-                            if not isinstance(parsed_args, dict):
-                                parsed_args = {}
-                        except Exception as je:
-                            parsed_args = {
-                                "__malformed_json_error__": (
-                                    f"Tool '{slot['name']}' arguments JSON was truncated or malformed "
-                                    f"(finish_reason={finish_reason or 'unknown'}, chars={len(raw_args)}, err={je}). "
-                                    "Your tool call was too big or invalid JSON — split into smaller files/chunks or use edit_file / run_python."
-                                )
-                            }
-                        collected_parts.append({
-                            "functionCall": {
-                                "id": slot["id"] or f"call_{uuid.uuid4().hex[:10]}",
-                                "name": slot["name"].strip(),
-                                "args": parsed_args,
-                            }
-                        })
-                    if streamed_text.strip() or has_tool_call:
-                        return collected_parts, m
-                    if collected_parts and (finish_reason == "length" or attempt == 1):
-                        return collected_parts, m
-                    if collected_parts and attempt == 0:
-                        last_err = f"{m}: thought-only response (finish_reason={finish_reason})"
-                        time.sleep(0.6)
-                        continue
-                    last_err = f"{m}: empty response"
-                    break
-                except urllib.error.HTTPError as he:
-                    body = he.read().decode("utf-8", errors="ignore")[:220]
-                    last_err = f"{m} HTTP {he.code}: {body}"
-                    if he.code in (402, 404):
-                        break
-                    if he.code in (429, 502, 503):
-                        if attempt == 0:
-                            if emit:
-                                emit("status", {"message": "Switching UltraEdge brain..."})
-                            time.sleep(1.0)
+                            chunk = json.loads(chunk_s)
+                        except Exception:
                             continue
-                        break
-                    if he.code == 400 and attempt == 0:
-                        payload_obj["max_tokens"] = 8192
-                        payload_obj.pop("tool_choice", None)
-                        payload_obj.pop("reasoning", None)
-                        payload_obj.pop("provider", None)
+                        if chunk.get("error"):
+                            err_obj = chunk["error"]
+                            err_msg = err_obj.get("message") if isinstance(err_obj, dict) else str(err_obj)
+                            raise RuntimeError(f"OpenRouter stream error: {err_msg}")
+                        choices = chunk.get("choices") or []
+                        if not choices:
+                            continue
+                        if choices[0].get("finish_reason"):
+                            finish_reason = str(choices[0]["finish_reason"])
+                        delta = choices[0].get("delta") or {}
+
+                        r_txt = delta.get("reasoning") or delta.get("reasoning_content") or ""
+                        if r_txt:
+                            last_delta_ts = time.time()
+                            streamed_thought += r_txt
+                            if emit:
+                                emit("thought", {"text": streamed_thought.strip(), "sec": round(time.time() - t_start, 1)})
+
+                        c_txt = delta.get("content") or ""
+                        if c_txt:
+                            last_delta_ts = time.time()
+                            streamed_text += c_txt
+                            if emit:
+                                emit("delta", {"text": streamed_text})
+
+                        for tc in delta.get("tool_calls") or []:
+                            last_delta_ts = time.time()
+                            raw_idx = tc.get("index")
+                            idx = int(raw_idx) if raw_idx is not None else 0
+                            tc_id = str(tc.get("id") or "")
+                            if idx in tool_acc and tc_id and tool_acc[idx]["id"] and tc_id != tool_acc[idx]["id"]:
+                                idx = max(tool_acc.keys()) + 1
+                            slot = tool_acc.setdefault(idx, {"id": "", "name": "", "arguments": ""})
+                            if tc_id:
+                                slot["id"] = tc_id
+                            fn = tc.get("function") or {}
+                            if fn.get("name"):
+                                slot["name"] += str(fn["name"])
+                            if fn.get("arguments"):
+                                slot["arguments"] += str(fn["arguments"])
+
+                collected_parts: list[dict[str, Any]] = []
+                if streamed_thought.strip():
+                    collected_parts.append({"thought": True, "text": streamed_thought.strip()})
+                if streamed_text:
+                    collected_parts.append({"text": streamed_text})
+                has_tool_call = False
+                for idx in sorted(tool_acc.keys()):
+                    slot = tool_acc[idx]
+                    if not slot["name"]:
+                        continue
+                    has_tool_call = True
+                    raw_args = (slot["arguments"] or "").strip()
+                    try:
+                        parsed_args = json.loads(raw_args or "{}")
+                        if not isinstance(parsed_args, dict):
+                            parsed_args = {}
+                    except Exception as je:
+                        parsed_args = {
+                            "__malformed_json_error__": (
+                                f"Tool '{slot['name']}' arguments JSON was truncated or malformed "
+                                f"(finish_reason={finish_reason or 'unknown'}, chars={len(raw_args)}, err={je}). "
+                                "Your tool call was too big or invalid JSON — split into smaller files/chunks or use edit_file / run_python."
+                            )
+                        }
+                    collected_parts.append({
+                        "functionCall": {
+                            "id": slot["id"] or f"call_{uuid.uuid4().hex[:10]}",
+                            "name": slot["name"].strip(),
+                            "args": parsed_args,
+                        }
+                    })
+                if streamed_text.strip() or has_tool_call:
+                    return collected_parts, m
+                if collected_parts and (finish_reason == "length" or attempt == 1):
+                    return collected_parts, m
+                if collected_parts and attempt == 0:
+                    last_err = f"{m}: thought-only response (finish_reason={finish_reason})"
+                    continue
+                last_err = f"{m}: empty response"
+                break
+            except _CancelledError:
+                raise
+            except urllib.error.HTTPError as he:
+                body = he.read().decode("utf-8", errors="ignore")[:220]
+                last_err = f"{m} HTTP {he.code}: {body}"
+                if he.code in (402, 404, 429):
+                    if emit and he.code == 429:
+                        emit("status", {"message": "Free quota/rate-limit -> switching brain..."})
+                    break
+                if he.code in (502, 503):
+                    if attempt == 0:
+                        if emit:
+                            emit("status", {"message": "Switching UltraEdge brain..."})
+                        time.sleep(0.5)
                         continue
                     break
-                except Exception as exc:
-                    last_err = f"{m}: {exc}"
-                    time.sleep(0.7)
+                if he.code == 400 and attempt == 0:
+                    payload_obj["max_tokens"] = 8192
+                    payload_obj.pop("tool_choice", None)
+                    payload_obj.pop("reasoning", None)
+                    payload_obj.pop("provider", None)
+                    continue
+                break
+            except TimeoutError as te:
+                last_err = f"{m}: {te}"
+                if emit:
+                    emit("status", {"message": "Brain slow/stalled -> auto-switching..."})
+                break
+            except Exception as exc:
+                last_err = f"{m}: {exc}"
+                if attempt == 0:
+                    time.sleep(0.4)
+                    continue
+                break
     raise RuntimeError(last_err)
 
 
@@ -2180,6 +2231,7 @@ def run_agent_stream(
     emit: Any,
     voice_mode: bool = False,
     voice_lang: str = "hi-IN",
+    cancel_ev: threading.Event | None = None,
 ) -> None:
     expanded_text, eff_mode = expand_slash_command(user_text, mode)
 
@@ -2235,22 +2287,38 @@ def run_agent_stream(
     t_start = time.time()
     ctx = {"conv_id": conv_id, "model": model, "emit": emit, "emit_lock": threading.Lock()}
 
-    max_steps = 65 if eff_mode in ("goal", "boost") else 45
+    max_steps = 28 if eff_mode in ("goal", "boost") else 18
+    max_turn_sec = 300.0 if eff_mode in ("goal", "boost") else (50.0 if voice_mode else 180.0)
     active_model = model
     active_mode = eff_mode
     empty_nudges = 0
     stall_nudges = 0
     stall_re = re.compile(
-        r"\b(?:ab\s+(?:main\s+)?.*?(?:likhta|banata|likh\s+raha|bana\s+raha|shuru\s+karta|test\s+karta|deploy\s+karta)\s*hoon|"
-        r"let\s+me\s+(?:now\s+)?(?:write|build|create|implement|run)|"
-        r"now\s+(?:let\s+me|i(?:'ll|\s+will))\s+(?:write|build|create|implement))\b",
+        r"(?:\bab\s+[\w\s`*_'-]{0,55}?(?:likhta|banata|add\s+karta|update\s+karta|fix\s+karta|check\s+karta|run\s+karta|test\s+karta|deploy\s+karta|build\s+karta|create\s+karta|shuru\s+karta|kar\s+raha|likh\s+raha|bana\s+raha)\s*hoon\b|"
+        r"\b(?:let\s+me\s+(?:now\s+)?|now\s+(?:let\s+me|i(?:'ll|\s+will))\s+)(?:write|build|create|implement|add|update|fix|run|test|check)\b)",
         re.IGNORECASE,
     )
     try:
         for step_idx in range(max_steps):
+            if cancel_ev is not None and cancel_ev.is_set():
+                raise _CancelledError("Cancelled by user.")
+            elapsed = time.time() - t_start
+            if step_idx >= 1 and elapsed >= max_turn_sec - 28.0:
+                emit("status", {"message": "Wrapping up verified summary..."})
+                contents.append({
+                    "role": "user",
+                    "parts": [{"text": f"Time budget ({int(elapsed)}s) nearly reached. Do NOT start any new edits or long scripts. Deliver a complete, honest Hinglish summary of what is verified done and what remains (no tool calls)."}],
+                })
+                sum_parts, used_model = call_gemini_stream(
+                    active_model, contents, "fast", emit=emit, t_start=t_start, voice_mode=voice_mode, voice_lang=voice_lang, tool_choice_override="none", cancel_ev=cancel_ev
+                )
+                sum_txt = "".join(p["text"] for p in sum_parts if "text" in p and not p.get("thought")).strip()
+                final_text = sum_txt or f"{len(steps)} steps complete ho gaye — upar progress details check kar lo!"
+                break
+
             emit("status", {"message": "Thinking..." if step_idx == 0 else f"Working (step {step_idx + 1})..."})
             parts, used_model = call_gemini_stream(
-                active_model, contents, active_mode, emit=emit, t_start=t_start, voice_mode=voice_mode, voice_lang=voice_lang
+                active_model, contents, active_mode, emit=emit, t_start=t_start, voice_mode=voice_mode, voice_lang=voice_lang, cancel_ev=cancel_ev
             )
             contents.append({"role": "model", "parts": parts})
 
@@ -2266,7 +2334,6 @@ def run_agent_stream(
                 if not text_out:
                     if empty_nudges < 2 and step_idx < max_steps - 2:
                         empty_nudges += 1
-                        # Lower reasoning effort on first retry so output tokens go to tool call/answer; switch model on 2nd
                         active_mode = "fast"
                         if empty_nudges == 2:
                             alts = [m for m in FALLBACK_MODELS if m != active_model]
@@ -2289,24 +2356,19 @@ def run_agent_stream(
                         final_text = "AI model ne empty response bheja tha — ek baar dobara bhejo, turant jawab milega."
                     break
 
-                has_done_write = any(
-                    s.get("tool") in ("write_file", "edit_file", "create_artifact", "ask_question") and s.get("status") == "done"
-                    for s in steps
-                )
                 if (
                     not voice_mode
                     and stall_nudges < 2
-                    and step_idx < max_steps - 3
-                    and len(text_out) < 340
+                    and step_idx < max_steps - 2
+                    and len(text_out) < 420
                     and not text_out.rstrip().endswith("?")
-                    and not has_done_write
                     and stall_re.search(text_out)
                 ):
                     stall_nudges += 1
                     emit("status", {"message": "Executing next step..."})
                     contents.append({
                         "role": "user",
-                        "parts": [{"text": "Do NOT stop after announcing what you are about to do. Call the actual tool(s) (`write_file`, `edit_file`, `run_python`, `run_command`) IMMEDIATELY in this turn and verify the result before replying."}],
+                        "parts": [{"text": "Do NOT stop after announcing what you are about to do. Either call the actual tool(s) (`write_file`, `edit_file`, `run_python`, `run_command`) IMMEDIATELY in this turn OR summarize the completed verified work cleanly without promising future unexecuted actions."}],
                     })
                     continue
 
@@ -2316,6 +2378,8 @@ def run_agent_stream(
             fn_responses: list[dict[str, Any]] = []
             vision_items: list[tuple[str, str]] = []
             for fc in fn_calls:
+                if cancel_ev is not None and cancel_ev.is_set():
+                    raise _CancelledError("Cancelled by user.")
                 fname = str(fc.get("name") or "")
                 fargs = fc.get("args") or {}
                 call_id = fc.get("id")
@@ -2329,6 +2393,9 @@ def run_agent_stream(
                 else:
                     fn = TOOL_REGISTRY.get(fname)
                     result = fn(fargs, ctx) if fn else {"error": f"Unknown tool: {fname}"}
+
+                if cancel_ev is not None and cancel_ev.is_set():
+                    raise _CancelledError("Cancelled by user.")
 
                 if isinstance(result, dict) and result.get("_vision_b64"):
                     vision_items.append((str(result["_vision_b64"]), str(result.get("_vision_mime") or "image/jpeg")))
@@ -2362,7 +2429,7 @@ def run_agent_stream(
                     "role": "user",
                     "parts": [{"inlineData": {"mimeType": vmime, "data": vb64}}, {"text": "Visual capture attached. Coordinates match macOS logical screen pixels 1:1."}],
                 })
-            compact_limit = 40000 if ":free" in active_model else 120000
+            compact_limit = 28000 if ":free" in active_model else 65000
             contents = _compact_contents(contents, max_chars=compact_limit)
         else:
             if not final_text:
@@ -2372,12 +2439,15 @@ def run_agent_stream(
                         "parts": [{"text": "Step limit reached. Summarize all completed work, verified outputs, and any remaining next step clearly in Hinglish (no tool calls)."}],
                     })
                     sum_parts, used_model = call_gemini_stream(
-                        active_model, contents, "fast", emit=emit, t_start=t_start, voice_mode=voice_mode, voice_lang=voice_lang, tool_choice_override="none"
+                        active_model, contents, "fast", emit=emit, t_start=t_start, voice_mode=voice_mode, voice_lang=voice_lang, tool_choice_override="none", cancel_ev=cancel_ev
                     )
                     sum_txt = "".join(p["text"] for p in sum_parts if "text" in p and not p.get("thought")).strip()
                     final_text = sum_txt or f"{len(steps)} steps complete ho gaye — upar progress details check kar lo!"
                 except Exception:
                     final_text = f"{len(steps)} steps complete ho gaye — upar progress details check kar lo!"
+    except _CancelledError:
+        print(f"[ULTRAEDGE CANCELLED] conv={conv_id}", flush=True)
+        return
     except Exception as exc:
         print(f"[ULTRAEDGE FALLBACK] {exc}", flush=True)
         final_text = f"UltraEdge brain temporary busy tha ({str(exc)[:110]}) — ek baar **dobara send** karo, turant auto-switch hokar chal jayega!"
@@ -2471,7 +2541,7 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/health":
-            return self._send_json(200, {"ok": True, "app": "UltraEdge AI", "version": "9.0", "ui_version": UI_VERSION, "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1", "models": AVAILABLE_MODELS, "default_model": DEFAULT_MODEL})
+            return self._send_json(200, {"ok": True, "app": "UltraEdge AI", "version": "9.2", "ui_version": UI_VERSION, "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1", "models": AVAILABLE_MODELS, "default_model": DEFAULT_MODEL})
 
         if path == "/api/ui-version":
             return self._send_json(200, {"ok": True, "ui_version": UI_VERSION})
@@ -2587,7 +2657,7 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
             return self._send_json(200, {
                 "ok": True,
                 "app": "UltraEdge AI",
-                "version": "9.0",
+                "version": "9.2",
                 "ui_version": UI_VERSION,
                 "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1",
                 "live_ws_port": int(os.environ.get("MY_AGENT_LIVE_PORT", "8089")),
@@ -2723,6 +2793,13 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
             except Exception as exc:
                 return self._send_json(500, {"error": str(exc)})
 
+        if path == "/api/chat/cancel":
+            body = self._read_json()
+            cid = str(body.get("conv_id") or "").strip()
+            if cid:
+                _cancel_conv(cid)
+            return self._send_json(200, {"ok": True, "cancelled": cid})
+
         if path == "/api/chat/stream":
             body = self._read_json()
             cid = str(body.get("conv_id") or "").strip()
@@ -2738,6 +2815,7 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
             if not cid or (not text and not img_b64):
                 return self._send_json(400, {"error": "conv_id and message required"})
 
+            cancel_ev = _register_conv_cancel(cid)
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
             self.send_header("Cache-Control", "no-cache")
@@ -2752,7 +2830,7 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
 
             def worker() -> None:
                 try:
-                    run_agent_stream(cid, text, model, mode, img_b64, img_mime, emit, voice_mode=voice_mode, voice_lang=voice_lang)
+                    run_agent_stream(cid, text, model, mode, img_b64, img_mime, emit, voice_mode=voice_mode, voice_lang=voice_lang, cancel_ev=cancel_ev)
                 except Exception as exc:
                     print(f"[ULTRAEDGE STREAM FATAL] {exc}", flush=True)
                     emit("done", {
@@ -2774,6 +2852,7 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
                         self.wfile.write(b": keepalive\n\n")
                         self.wfile.flush()
                     except Exception:
+                        _cancel_conv(cid)
                         break
                     continue
                 if item is None:
@@ -2784,6 +2863,7 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
                     self.wfile.write(chunk)
                     self.wfile.flush()
                 except Exception:
+                    _cancel_conv(cid)
                     break
             return
 

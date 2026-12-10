@@ -774,7 +774,7 @@
 </div>
 
 <script>
-const UI_VERSION = "9.0.0";
+const UI_VERSION = "9.2.0";
 const API = window.location.origin;
 let TOKEN = localStorage.getItem("my_agent_token") || "";
 let CONV_ID = localStorage.getItem("my_agent_conv") || "";
@@ -1126,8 +1126,17 @@ function appendSaved(m) {
   wrap.scrollTop = wrap.scrollHeight;
 }
 
+let USER_STOPPED = false;
 async function sendMessage() {
-  if (BUSY) { if (ABORT_CTRL) ABORT_CTRL.abort(); return; }
+  if (BUSY) {
+    USER_STOPPED = true;
+    if (CONV_ID) {
+      fetch(API + "/api/chat/cancel", { method: "POST", headers: hdrs({ "Content-Type": "application/json" }), keepalive: true, body: JSON.stringify({ conv_id: CONV_ID }) }).catch(() => {});
+    }
+    if (ABORT_CTRL) ABORT_CTRL.abort();
+    return;
+  }
+  USER_STOPPED = false;
   const text = $("msgInput").value.trim();
   if (!text && !ATTACH_B64) return;
   if (!CONV_ID) await createNewChat();
@@ -1156,94 +1165,116 @@ async function sendMessage() {
 
   const liveCards = {}, liveArgs = {};
   let gotDone = false;
+  let stallTimedOut = false;
 
   async function doStreamAttempt() {
-    const resp = await fetch(API + "/api/chat/stream", {
-      method: "POST", headers: hdrs({ "Content-Type": "application/json" }),
-      signal: ABORT_CTRL.signal,
-      body: JSON.stringify({ conv_id: CONV_ID, message: text, model: $("modelSelect").value, mode: MODE, image_b64: imgB64, image_mime: imgMime }),
-    });
-    if (!resp.ok) throw new Error("HTTP " + resp.status);
-    const reader = resp.body.getReader(), dec = new TextDecoder();
-    let buf = "", evt = "";
-    const handleSseLine = (line) => {
-      if (line.startsWith(":")) return; // SSE keepalive heartbeat
-      if (line.startsWith("event:")) evt = line.slice(6).trim();
-      else if (line.startsWith("data:")) {
-        let d = {}; try { d = JSON.parse(line.slice(5).trim()); } catch (_) {}
-        if (evt === "status") { stEl.style.display = "inline-flex"; stEl.querySelector("span:last-child").textContent = d.message || "Working..."; }
-        else if (evt === "delta" && d.text) {
-          stEl.style.display = "none";
-          outEl.innerHTML = renderMd(d.text);
-        } else if (evt === "thought" && d.text) {
-          const box = makeThought(d.text, d.sec);
-          if (thEl) thEl.replaceWith(box); else aw.insertBefore(box, slEl);
-          thEl = box;
-        } else if (evt === "tool_call") {
-          outEl.innerHTML = "";
-          stEl.style.display = "inline-flex";
-          stEl.querySelector("span:last-child").textContent = niceToolLabel(d.tool) + "...";
-          liveArgs[d.index] = d.args || {};
-          const card = makeStep({ tool: d.tool, args: d.args, status: "running" });
-          liveCards[d.index] = card;
-          if (!slEl.dataset.grp) {
-            slEl.appendChild(card);
-            if (slEl.children.length > 1) {
-              const existing = Array.from(slEl.children);
-              slEl.innerHTML = ""; slEl.dataset.grp = "1";
-              const grp = document.createElement("div"); grp.className = "steps-group";
-              grp.innerHTML = `<div class="steps-group-hdr"><span><span class="s-dot running" style="display:inline-block;margin-right:7px;"></span><span class="grp-lbl">Progress updates (${existing.length} steps)</span></span><span>▾</span></div><div class="steps-group-body"></div>`;
-              const body = grp.querySelector(".steps-group-body");
-              existing.forEach(c => body.appendChild(c));
-              grp.querySelector(".steps-group-hdr").onclick = () => grp.classList.toggle("open");
-              slEl.appendChild(grp);
-            }
-          } else {
-            const body = slEl.querySelector(".steps-group-body");
-            if (body) { body.appendChild(card); slEl.querySelector(".grp-lbl").textContent = `Progress updates (${body.children.length} steps)`; }
-          }
-        } else if (evt === "tool_result") {
-          const card = makeStep({ tool: d.tool, args: liveArgs[d.index] || {}, status: d.status, result: d.result });
-          if (liveCards[d.index]) liveCards[d.index].replaceWith(card);
-          liveCards[d.index] = card;
-        } else if (evt === "done") {
-          gotDone = true;
-          stEl.remove();
-          const grpHdrDot = slEl.querySelector(".steps-group-hdr .s-dot");
-          const grpBody = slEl.querySelector(".steps-group-body");
-          if (grpHdrDot) grpHdrDot.className = "s-dot done";
-          if (grpBody && slEl.querySelector(".grp-lbl")) slEl.querySelector(".grp-lbl").textContent = `Worked through ${grpBody.children.length} steps`;
-          BUSY = false; ABORT_CTRL = null;
-          $("sendBtn").classList.remove("stop");
-          $("sendBtn").innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>`;
-          if (d.thought && !thEl) { thEl = makeThought(d.thought, d.thought_sec); aw.insertBefore(thEl, slEl); }
-          outEl.innerHTML = renderMd(d.content || "");
-          const acts = document.createElement("div"); acts.className = "msg-actions";
-          const cp = document.createElement("button"); cp.className = "act-link"; cp.textContent = "Copy";
-          cp.onclick = () => copyText(d.content || "", cp);
-          acts.appendChild(cp); aw.appendChild(acts);
+    let lastRealEvtTs = Date.now();
+    const idleWatch = setInterval(() => {
+      if (!gotDone && Date.now() - lastRealEvtTs > 130000) {
+        stallTimedOut = true;
+        if (CONV_ID) {
+          fetch(API + "/api/chat/cancel", { method: "POST", headers: hdrs({ "Content-Type": "application/json" }), keepalive: true, body: JSON.stringify({ conv_id: CONV_ID }) }).catch(() => {});
         }
-        wrap.scrollTop = wrap.scrollHeight;
+        if (ABORT_CTRL) ABORT_CTRL.abort();
       }
-    };
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buf += dec.decode(value, { stream: true });
-      const lines = buf.split("\n"); buf = lines.pop() || "";
-      for (const line of lines) handleSseLine(line);
+    }, 5000);
+    try {
+      const resp = await fetch(API + "/api/chat/stream", {
+        method: "POST", headers: hdrs({ "Content-Type": "application/json" }),
+        signal: ABORT_CTRL.signal,
+        body: JSON.stringify({ conv_id: CONV_ID, message: text, model: $("modelSelect").value, mode: MODE, image_b64: imgB64, image_mime: imgMime }),
+      });
+      if (!resp.ok) throw new Error("HTTP " + resp.status);
+      const reader = resp.body.getReader(), dec = new TextDecoder();
+      let buf = "", evt = "";
+      const handleSseLine = (line) => {
+        if (line.startsWith(":")) return; // SSE keepalive heartbeat (does NOT reset stall timer!)
+        if (line.startsWith("event:")) evt = line.slice(6).trim();
+        else if (line.startsWith("data:")) {
+          lastRealEvtTs = Date.now();
+          let d = {}; try { d = JSON.parse(line.slice(5).trim()); } catch (_) {}
+          if (evt === "status") { stEl.style.display = "inline-flex"; stEl.querySelector("span:last-child").textContent = d.message || "Working..."; }
+          else if (evt === "delta" && d.text) {
+            stEl.style.display = "none";
+            outEl.innerHTML = renderMd(d.text);
+          } else if (evt === "thought" && d.text) {
+            const box = makeThought(d.text, d.sec);
+            if (thEl) thEl.replaceWith(box); else aw.insertBefore(box, slEl);
+            thEl = box;
+          } else if (evt === "tool_call") {
+            outEl.innerHTML = "";
+            stEl.style.display = "inline-flex";
+            stEl.querySelector("span:last-child").textContent = niceToolLabel(d.tool) + "...";
+            liveArgs[d.index] = d.args || {};
+            const card = makeStep({ tool: d.tool, args: d.args, status: "running" });
+            liveCards[d.index] = card;
+            if (!slEl.dataset.grp) {
+              slEl.appendChild(card);
+              if (slEl.children.length > 1) {
+                const existing = Array.from(slEl.children);
+                slEl.innerHTML = ""; slEl.dataset.grp = "1";
+                const grp = document.createElement("div"); grp.className = "steps-group";
+                grp.innerHTML = `<div class="steps-group-hdr"><span><span class="s-dot running" style="display:inline-block;margin-right:7px;"></span><span class="grp-lbl">Progress updates (${existing.length} steps)</span></span><span>▾</span></div><div class="steps-group-body"></div>`;
+                const body = grp.querySelector(".steps-group-body");
+                existing.forEach(c => body.appendChild(c));
+                grp.querySelector(".steps-group-hdr").onclick = () => grp.classList.toggle("open");
+                slEl.appendChild(grp);
+              }
+            } else {
+              const body = slEl.querySelector(".steps-group-body");
+              if (body) { body.appendChild(card); slEl.querySelector(".grp-lbl").textContent = `Progress updates (${body.children.length} steps)`; }
+            }
+          } else if (evt === "tool_result") {
+            const card = makeStep({ tool: d.tool, args: liveArgs[d.index] || {}, status: d.status, result: d.result });
+            if (liveCards[d.index]) liveCards[d.index].replaceWith(card);
+            liveCards[d.index] = card;
+          } else if (evt === "done") {
+            gotDone = true;
+            stEl.remove();
+            const grpHdrDot = slEl.querySelector(".steps-group-hdr .s-dot");
+            const grpBody = slEl.querySelector(".steps-group-body");
+            if (grpHdrDot) grpHdrDot.className = "s-dot done";
+            if (grpBody && slEl.querySelector(".grp-lbl")) slEl.querySelector(".grp-lbl").textContent = `Worked through ${grpBody.children.length} steps`;
+            BUSY = false; ABORT_CTRL = null;
+            $("sendBtn").classList.remove("stop");
+            $("sendBtn").innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>`;
+            if (d.thought && !thEl) { thEl = makeThought(d.thought, d.thought_sec); aw.insertBefore(thEl, slEl); }
+            outEl.innerHTML = renderMd(d.content || "");
+            const acts = document.createElement("div"); acts.className = "msg-actions";
+            const cp = document.createElement("button"); cp.className = "act-link"; cp.textContent = "Copy";
+            cp.onclick = () => copyText(d.content || "", cp);
+            acts.appendChild(cp); aw.appendChild(acts);
+          }
+          wrap.scrollTop = wrap.scrollHeight;
+        }
+      };
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split("\n"); buf = lines.pop() || "";
+        for (const line of lines) handleSseLine(line);
+      }
+      if (buf.trim()) handleSseLine(buf);
+      if (!gotDone) throw new Error("Stream closed before completion");
+    } finally {
+      clearInterval(idleWatch);
     }
-    if (buf.trim()) handleSseLine(buf);
-    if (!gotDone) throw new Error("Stream closed before completion");
   }
 
   try {
     await doStreamAttempt();
     await loadConvs();
   } catch (err) {
-    if (err.name === "AbortError") {
+    if (err.name === "AbortError" && USER_STOPPED) {
       stEl.remove();
       outEl.innerHTML = renderMd("_Stopped._");
+    } else if (stallTimedOut) {
+      stEl.remove();
+      outEl.innerHTML = renderMd("Step bahut zyada slow/stuck ho gaya tha — auto-stop kar diya hai. Neeche **Retry** dabao!");
+      const rb = document.createElement("button"); rb.className = "sm-btn blue"; rb.style.marginTop = "6px"; rb.textContent = "↻ Retry";
+      rb.onclick = () => { msgEl.remove(); $("msgInput").value = text; sendMessage(); };
+      aw.appendChild(rb);
     } else if (!gotDone) {
       // Silent Auto-Heal: wait 2.5s, check if server already finished saving reply, else silently retry once!
       stEl.querySelector("span:last-child").textContent = "Reconnecting...";
