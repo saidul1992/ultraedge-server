@@ -841,26 +841,29 @@ def _search_bing_rss(query: str) -> list[dict[str, str]]:
     return out
 
 
-def _search_ddg_lite(query: str) -> list[dict[str, str]]:
+def _search_bing_news_rss(query: str) -> list[dict[str, str]]:
     req = urllib.request.Request(
-        "https://lite.duckduckgo.com/lite/",
-        data=urllib.parse.urlencode({"q": query}).encode(),
-        headers={"User-Agent": _WEB_UA, "Content-Type": "application/x-www-form-urlencoded"},
-        method="POST",
+        f"https://www.bing.com/news/search?q={urllib.parse.quote(query)}&format=rss",
+        headers={"User-Agent": _WEB_UA},
     )
-    body = _http_read_text(req, timeout=4.2)
-    links = re.findall(r'<a[^>]+class=[\'"]result-link[\'"][^>]+href=[\'"]([^\'"]+)[\'"][^>]*>(.*?)</a>', body, re.S)
-    snips = re.findall(r'<td[^>]+class=[\'"]result-snippet[\'"][^>]*>(.*?)</td>', body, re.S)
+    body = _http_read_text(req, timeout=4.0)
     out: list[dict[str, str]] = []
-    for idx, (href, title) in enumerate(links[:8]):
-        clean_t = html.unescape(re.sub(r"<[^>]+>", "", title)).strip()
-        clean_s = html.unescape(re.sub(r"<[^>]+>", "", snips[idx])).strip() if idx < len(snips) else ""
-        if "uddg=" in href:
-            m = re.search(r"uddg=([^&]+)", href)
-            if m:
-                href = urllib.parse.unquote(m.group(1))
-        if clean_t and href.startswith("http"):
-            out.append({"title": clean_t[:140], "url": href[:260], "snippet": re.sub(r"\s+", " ", clean_s)[:280], "source": "ddg"})
+    for it in re.findall(r"<item>([\s\S]*?)</item>", body)[:6]:
+        tm = re.search(r"<title>([\s\S]*?)</title>", it)
+        lm = re.search(r"<link>([\s\S]*?)</link>", it)
+        dm = re.search(r"<description>([\s\S]*?)</description>", it)
+        pm = re.search(r"<pubDate>([\s\S]*?)</pubDate>", it)
+        t = html.unescape(re.sub(r"<[^>]+>", "", tm.group(1) if tm else "")).strip()
+        u = html.unescape((lm.group(1) if lm else "").strip())
+        d = html.unescape(re.sub(r"<[^>]+>", "", dm.group(1) if dm else "")).strip()
+        pub = (pm.group(1) if pm else "").strip()
+        if "url=" in u:
+            um = re.search(r"url=([^&]+)", u)
+            if um:
+                u = urllib.parse.unquote(um.group(1))
+        if t and u:
+            snip = f"{d[:230]} ({pub[:16]})".strip() if pub else d[:260]
+            out.append({"title": t[:140], "url": u[:260], "snippet": re.sub(r"\s+", " ", snip), "source": "bing_news"})
     return out
 
 
@@ -906,26 +909,29 @@ def tool_web_search(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any
             return res_copy
 
     t0 = time.time()
-    all_rows: list[dict[str, str]] = []
-    seen_urls: set[str] = set()
+    by_src: dict[str, list[dict[str, str]]] = {}
     instant = ""
     sources_used: list[str] = []
 
     ex = ThreadPoolExecutor(max_workers=4)
     try:
         fut_map = {
+            ex.submit(_search_bing_news_rss, query): "bing_news",
             ex.submit(_search_bing_rss, query): "bing",
-            ex.submit(_search_ddg_lite, query): "ddg",
             ex.submit(_search_gnews_rss, query): "gnews",
             ex.submit(_search_ddg_instant, query): "instant",
         }
         pending = set(fut_map.keys())
         first_rich_ts: float | None = None
-        deadline = t0 + 3.0
+        deadline = t0 + 2.8
         while pending:
             now_chk = time.time()
+            has_news = bool(by_src.get("bing_news") or by_src.get("gnews"))
+            has_web = bool(by_src.get("bing"))
+            if has_news and has_web:
+                break
             if first_rich_ts is not None:
-                rem = min(deadline - now_chk, (first_rich_ts + 0.18) - now_chk)
+                rem = min(deadline - now_chk, (first_rich_ts + 0.55) - now_chk)
             else:
                 rem = deadline - now_chk
             if rem <= 0:
@@ -942,12 +948,8 @@ def tool_web_search(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any
                         sources_used.append("instant")
                     elif isinstance(val, list) and val:
                         sources_used.append(src)
-                        for item in val:
-                            u_key = item.get("url", "").split("#")[0].rstrip("/").lower()
-                            if u_key and u_key not in seen_urls:
-                                seen_urls.add(u_key)
-                                all_rows.append(item)
-                        if first_rich_ts is None and len(all_rows) >= 5:
+                        by_src[src] = val
+                        if first_rich_ts is None:
                             first_rich_ts = time.time()
                 except Exception:
                     pass
@@ -956,14 +958,32 @@ def tool_web_search(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any
     finally:
         ex.shutdown(wait=False)
 
-    if not all_rows and not instant:
+    # Round-robin interleave news snippets + general web results for high precision & zero boilerplate bloat
+    merged: list[dict[str, str]] = []
+    seen_urls: set[str] = set()
+    order = ["bing_news", "gnews", "bing"]
+    for idx in range(6):
+        for s_name in order:
+            rows = by_src.get(s_name) or []
+            if idx < len(rows):
+                item = rows[idx]
+                u_key = item.get("url", "").split("#")[0].rstrip("/").lower()
+                if u_key and u_key not in seen_urls:
+                    seen_urls.add(u_key)
+                    merged.append(item)
+                if len(merged) >= 8:
+                    break
+        if len(merged) >= 8:
+            break
+
+    if not merged and not instant:
         return {"error": "Web search returned no live results (network timeout)"}
 
     payload: dict[str, Any] = {
         "query": query,
         "elapsed_ms": int((time.time() - t0) * 1000),
         "sources": sources_used,
-        "results": all_rows[:8],
+        "results": merged[:8],
     }
     if instant:
         payload["instant_answer"] = instant
