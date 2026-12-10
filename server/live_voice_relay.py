@@ -27,10 +27,10 @@ except Exception:
     websockets = None  # type: ignore
 
 LIVE_MODELS = [
-    "gemini-4-live",
-    "gemini-3.8-live",
-    "gemini-3.1-flash-live-preview",
+    "gemini-2.5-flash-native-audio-preview-12-2025",
     "gemini-2.5-flash-native-audio-latest",
+    "gemini-3.1-flash-live-preview",
+    "gemini-2.0-flash-live-001",
 ]
 
 ALLOWED_FEMALE_VOICES = {"Aoede", "Kore", "Leda", "Zephyr"}

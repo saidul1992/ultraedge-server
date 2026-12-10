@@ -999,7 +999,7 @@
 </div>
 
 <script>
-const UI_VERSION = "9.9.5";
+const UI_VERSION = "9.9.6";
 const API = window.location.origin;
 let TOKEN = localStorage.getItem("my_agent_token") || "";
 let CONV_ID = localStorage.getItem("my_agent_conv") || "";
@@ -1870,11 +1870,11 @@ async function boot() {
   ALL_MODELS.forEach(m => { const o = document.createElement("option"); o.value = m.id; o.textContent = m.label; sel.appendChild(o); });
   const validIds = ALL_MODELS.map(m => m.id);
   const verKey = "ue_model_ver";
-  if (localStorage.getItem(verKey) !== "9.6-antigravity") {
+  if (localStorage.getItem(verKey) !== "9.9.6-frontier") {
     localStorage.setItem("my_agent_model", d.default_model);
     localStorage.setItem("my_agent_mode", "fast");
     MODE = "fast";
-    localStorage.setItem(verKey, "9.6-antigravity");
+    localStorage.setItem(verKey, "9.9.6-frontier");
   }
   const savedM = localStorage.getItem("my_agent_model");
   sel.value = validIds.includes(savedM) ? savedM : d.default_model;

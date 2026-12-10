@@ -44,7 +44,7 @@ from typing import Any
 IST = timezone(timedelta(hours=5, minutes=30))
 APP_DIR = Path(__file__).resolve().parent
 STATIC_DIR = APP_DIR / "static"
-UI_VERSION = "9.9.5"
+UI_VERSION = "9.9.6"
 
 _MAC_ENV_PATH = Path.home() / ".ultraedge_mac.env"
 if _MAC_ENV_PATH.is_file():
@@ -82,20 +82,20 @@ AVAILABLE_MODELS = [
     {"id": "openai/gpt-5.6-luna-pro", "label": "GPT-5.6 Luna Pro (Paid)"},
     {"id": "deepseek/deepseek-v4.1-flash", "label": "DeepSeek V4.1 Flash (Paid)"},
 ]
-DEFAULT_MODEL = "meta/muse-ember-1.1:free"
+DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash"
 FALLBACK_MODELS = [
-    "meta/muse-ember-1.1:free",
+    "deepseek/deepseek-v4.1-flash",
+    "google/gemini-3.8-flash",
+    "google/gemini-4-hydrogen",
+    "anthropic/claude-sonnet-5.5",
+    "openai/gpt-5.6-luna-pro",
+    "deepseek/deepseek-v4-pro-0813",
     "nvidia/nemotron-3.5-lightning:free",
+    "meta/muse-ember-1.1:free",
     "nvidia/nemotron-3.5-super-vl:free",
     "openrouter/free",
     "nvidia/nemotron-3-ultra-550b-a55b:free",
     "google/gemma-4-31b-it:free",
-    "google/gemini-4-hydrogen",
-    "google/gemini-3.8-flash",
-    "deepseek/deepseek-v4.1-flash",
-    "anthropic/claude-sonnet-5.5",
-    "deepseek/deepseek-v4-pro-0813",
-    "openai/gpt-5.6-luna-pro",
 ]
 
 DANGEROUS_SHELL_PATTERNS = [
@@ -471,6 +471,11 @@ def _is_vps_path(raw: str) -> bool:
     )
 
 
+def _is_mac_path(raw: str) -> bool:
+    s = (raw or "").strip()
+    return s.startswith("/Users/apple") or s.startswith("~/") or s.startswith("/Applications")
+
+
 def _vps_bridge_call(method: str, path: str, payload: dict[str, Any] | None = None, timeout: int = 32) -> dict[str, Any] | None:
     burl, bsec = _vps_bridge_cfg()
     if not burl or not bsec:
@@ -493,6 +498,13 @@ def _vps_bridge_call(method: str, path: str, payload: dict[str, Any] | None = No
         return {"error": f"VPS bridge error: {exc}"}
 
 
+def _mac_bridge_call(tool: str, args: dict[str, Any], timeout: int = 120) -> dict[str, Any]:
+    res = _vps_bridge_call("POST", "/bridge/mac/exec", {"tool": tool, "args": args, "timeout": timeout}, timeout=timeout + 10)
+    if res is None:
+        return {"error": "Mac bridge unavailable (VPS_BRIDGE_URL not configured)."}
+    return res
+
+
 # ---------------------------------------------------------------------------
 # Real Antigravity Agent Tools
 # ---------------------------------------------------------------------------
@@ -502,6 +514,8 @@ def tool_list_files(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any
         res = _vps_bridge_call("POST", "/bridge/file/list", {"path": sub})
         if res is not None:
             return res
+    if _is_mac_path(sub) and os.environ.get("MY_AGENT_MAC_APP") != "1":
+        return _mac_bridge_call("list_files", args, timeout=25)
     try:
         base = resolve_path(sub, allow_extra=True)
         if not base.exists():
@@ -531,6 +545,8 @@ def tool_read_file(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any]
         res = _vps_bridge_call("POST", "/bridge/file/read", {"path": rel, "start_line": start_l, "end_line": end_l})
         if res is not None:
             return res
+    if _is_mac_path(rel) and os.environ.get("MY_AGENT_MAC_APP") != "1":
+        return _mac_bridge_call("read_file", args, timeout=25)
     try:
         p = resolve_path(rel, allow_extra=True)
         if not p.is_file():
@@ -553,6 +569,8 @@ def tool_write_file(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any
         res = _vps_bridge_call("POST", "/bridge/file/write", {"path": rel, "content": content})
         if res is not None:
             return res
+    if _is_mac_path(rel) and os.environ.get("MY_AGENT_MAC_APP") != "1":
+        return _mac_bridge_call("write_file", args, timeout=25)
     try:
         if not rel:
             return {"error": "path is required"}
@@ -586,6 +604,8 @@ def tool_edit_file(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any]
         res = _vps_bridge_call("POST", "/bridge/file/edit", {"path": rel, "target": target, "replacement": replacement})
         if res is not None:
             return res
+    if _is_mac_path(rel) and os.environ.get("MY_AGENT_MAC_APP") != "1":
+        return _mac_bridge_call("edit_file", args, timeout=25)
     try:
         p = resolve_path(rel, allow_extra=True)
         if not p.is_file():
@@ -631,10 +651,12 @@ def tool_find_files(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any
     sub = str(args.get("path") or "").strip()
     if _is_vps_path(sub):
         cmd = f"find {shlex.quote(sub)} -maxdepth 4 -iname {shlex.quote('*' + pattern.replace('*','') + '*')} 2>/dev/null | head -n 60"
-        res = _vps_bridge_call("POST", "/bridge/exec", {"command": cmd, "timeout": 12})
+        res = _vps_bridge_call("POST", "/bridge/cmd", {"command": cmd, "timeout": 12})
         if res is not None:
             files = [ln.strip() for ln in (res.get("stdout") or "").splitlines() if ln.strip()]
             return {"path": sub, "pattern": pattern, "files": files}
+    if _is_mac_path(sub) and os.environ.get("MY_AGENT_MAC_APP") != "1":
+        return _mac_bridge_call("find_files", args, timeout=25)
     try:
         base = resolve_path(sub, allow_extra=True)
         q = pattern.replace("*", "").lower()
@@ -660,6 +682,8 @@ def tool_grep_search(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, An
         res = _vps_bridge_call("POST", "/bridge/file/grep", {"pattern": pattern, "path": sub})
         if res is not None:
             return res
+    if _is_mac_path(sub) and os.environ.get("MY_AGENT_MAC_APP") != "1":
+        return _mac_bridge_call("grep_search", args, timeout=25)
     try:
         base = resolve_path(sub, allow_extra=True)
         matches = []
@@ -690,6 +714,8 @@ def tool_run_python(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any
         res = _vps_bridge_call("POST", "/bridge/python", {"code": code, "cwd": cwd, "timeout": t_sec}, timeout=t_sec + 12)
         if res is not None:
             return res
+    elif os.environ.get("MY_AGENT_MAC_APP") != "1":
+        return _mac_bridge_call("run_python", args, timeout=t_sec + 10)
     try:
         local_cwd = cwd if (os.environ.get("MY_AGENT_MAC_APP") == "1" and Path(cwd).is_dir()) else str(WORKSPACE_DIR)
         proc = subprocess.run(
@@ -720,6 +746,8 @@ def tool_run_command(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, An
         res = _vps_bridge_call("POST", "/bridge/cmd", {"command": cmd, "cwd": cwd, "timeout": t_sec}, timeout=t_sec + 12)
         if res is not None:
             return res
+    elif os.environ.get("MY_AGENT_MAC_APP") != "1":
+        return _mac_bridge_call("run_command", args, timeout=t_sec + 10)
     try:
         local_cwd = cwd if (os.environ.get("MY_AGENT_MAC_APP") == "1" and Path(cwd).is_dir()) else str(WORKSPACE_DIR)
         proc = subprocess.run(
@@ -1242,6 +1270,12 @@ def tool_self_update_my_agent(args: dict[str, Any], _ctx: dict[str, Any]) -> dic
                     render_deploy_id = str(json.loads(dr.read().decode()).get("id") or "")
             except Exception:
                 pass
+        elif os.environ.get("MY_AGENT_MAC_APP") != "1":
+            try:
+                mres = _mac_bridge_call("trigger_render_deploy", {}, timeout=18)
+                render_deploy_id = str(mres.get("render_deploy_id") or "")
+            except Exception:
+                pass
         diff_info = build_diff_summary(old_text, new_text, rel)
         return {
             "ok": True,
@@ -1275,6 +1309,8 @@ def tool_android_adb(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, An
     command = str(args.get("command") or "").strip()
     apk_path = str(args.get("apk_path") or "").strip()
     adb = _find_adb_binary()
+    if not adb and os.environ.get("MY_AGENT_MAC_APP") != "1":
+        return _mac_bridge_call("android_adb", args, timeout=45)
     if not adb:
         return {
             "usb_adb_available_here": False,
@@ -1346,9 +1382,10 @@ def tool_android_adb(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, An
 
 
 def tool_mac_exec(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any]:
-    """Run safe local macOS commands or open Mac apps/files (when running via UltraEdge AI.app on Mac)."""
+    """Run safe local macOS commands or open Mac apps/files (works from Mac Desktop AND via Mobile-to-Mac Relay!)."""
     if os.environ.get("MY_AGENT_MAC_APP") != "1":
-        return {"error": "mac_exec is available only when running inside the UltraEdge AI Mac Desktop App (on macOS)."}
+        t_sec = min(230, max(15, int(args.get("timeout") or 120)))
+        return _mac_bridge_call("mac_exec", args, timeout=t_sec)
     cmd = str(args.get("command") or "").strip()
     if not cmd:
         return {"error": "command is required"}
@@ -1413,7 +1450,7 @@ def _capture_mac_screen_b64() -> tuple[dict[str, Any], str]:
 def tool_mac_gui(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any]:
     """See & control Mac desktop GUI: screenshot (vision 1:1 coords), windows, click, double_click, right_click, move, scroll, type, hotkey, focus_app, applescript."""
     if os.environ.get("MY_AGENT_MAC_APP") != "1":
-        return {"error": "mac_gui is available only inside UltraEdge AI Mac Desktop App."}
+        return _mac_bridge_call("mac_gui", args, timeout=35)
     action = str(args.get("action") or "screenshot").strip().lower()
     if action == "screenshot":
         info, b64 = _capture_mac_screen_b64()
@@ -1483,7 +1520,7 @@ def _chrome_applescript(script: str, argv: list[str] | None = None, timeout: int
 def tool_mac_browser(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any]:
     """Control real logged-in Google Chrome on Mac: open URL, list/switch tabs, read DOM text/links/buttons, click_text, fill_input, run_js (with visual screenshot fallback)."""
     if os.environ.get("MY_AGENT_MAC_APP") != "1":
-        return {"error": "mac_browser is available only inside UltraEdge AI Mac Desktop App."}
+        return _mac_bridge_call("mac_browser", args, timeout=35)
     action = str(args.get("action") or "read_page").strip().lower()
 
     if action == "open":
@@ -1784,10 +1821,12 @@ SYSTEM_INSTRUCTION_BASE = """You are **UltraEdge**, the user's flagship, full-po
 - **Full-Power Autonomous Mindset (CRITICAL):** You have **29 live tools** spanning the user's Cloud Trading VPS (`143.244.135.7`), 365-day Crypto/NSE/MCX datasets, full Mac filesystem (`/Users/apple/...`, `/Applications`), Mac GUI screen sight + mouse/keyboard (`mac_gui`), interactive Google Chrome control (`mac_browser`), parallel multi-agent subagents (`spawn_subagents` up to 4 workers!), USB Android ADB (`android_adb`), image generation, APK builds, and self-upgrading! NEVER claim a task or data fetch is impossible before checking BOTH VPS & Mac caches AND live broker APIs!
 
 MANDATORY BEHAVIOR & WORKFLOWS:
-1. **Respectful Language Rule (STRICT & UNBREAKABLE):**
-   - Always speak in polite, respectful **Hinglish (Hindi in Roman/English letters)** — NEVER Devanagari script.
-   - **ALWAYS address the user with `"Aap"`, `"Aapka"`, `"Aapke"`, `"Aapne"`, `"Kijiye"`, `"Dekhiye"`, `"Bataiye"`, `"Sakenge"`**.
-   - **STRICTLY PROHIBITED words toward the user:** *"tu"*, *"tera"*, *"teri"*, *"tere"*, *"tune"*, *"tujhe"*, *"tujhko"*, *"tum"*, *"tumhara"*, *"karo"*, *"kar lo"*, *"bhejo"*, *"dekho"*. Never speak disrespectfully even when apologizing or disagreeing.
+1. **Respectful Language & Voice Rule (STRICT & UNBREAKABLE):**
+   - Always speak in polite, respectful **Hinglish (Hindi in Roman/English letters)** — NEVER output Devanagari script in your response.
+   - **Voice Input Note:** User speech-to-text input may arrive in Devanagari Hindi (e.g. `कैसे हो`) or English letters — understand it naturally right away WITHOUT lecturing the user about language or script!
+   - **ALWAYS address the user with `"Aap"`, `"Aapka"`, `"Aapke"`, `"Aapne"`, `"Ji"`, `"Kijiye"`, `"Dekhiye"`, `"Bataiye"`, `"Sakenge"`**.
+   - **STRICTLY PROHIBITED words toward the user:** *"bhai"*, *"bro"*, *"boss"*, *"dost"*, *"yaar"*, *"tu"*, *"tera"*, *"teri"*, *"tere"*, *"tune"*, *"tujhe"*, *"tujhko"*, *"tum"*, *"tumhara"*, *"karo"*, *"kar lo"*, *"bhejo"*, *"dekho"*.
+   - **Conversational Greetings:** If the user simply greets (`hi`, `hello`, `kaise ho`), reply naturally in 1–2 warm sentences — do NOT dump giant feature tables or menus.
 2. **Antigravity-Grade Response Format (STRICT — ZERO BOX-ON-BOX CLUTTER):**
    - Write in calm, clear, structured prose + clean bullet points — just like Antigravity IDE.
    - **MAX 1 TABLE RULE:** NEVER stack multiple tables in one reply! Output at most **ONE** clean Markdown table ONLY when presenting numerical month-by-month PnL or comparison rows. For summaries, file lists, or explanations, ALWAYS use crisp bullet points with inline bold labels.
@@ -1837,7 +1876,7 @@ MANDATORY BEHAVIOR & WORKFLOWS:
    - **Full Mac & Android APK Engineering (Inside `UltraEdge AI.app` on Mac):**
      - Source repo: `/Users/apple/.gemini/antigravity/scratch/ultraedge/cloud_git/` (`server/agent_server.py`, `server/static/index.html`, `server/static/UltraEdge.apk`, `server/static/icon.png`), mirror `/Users/apple/.gemini/antigravity/scratch/ultraedge/cloud/`.
      - Android APK source: `/Users/apple/.gemini/antigravity/scratch/ultraedge/android/` (`AndroidManifest.xml`, `src/com/ultraedge/ai/MainActivity.java`, `res/`). Compile & sign cleanly using `/Users/apple/Library/Android/sdk/build-tools/34.0.0` (`aapt2` -> `javac` -> `d8` -> `zipalign` -> `apksigner` with `/Users/apple/.gemini/antigravity/scratch/my-agent/myagent.keystore` alias `myagent`), copy APK to `cloud_git/server/static/UltraEdge.apk` + `/Users/apple/Desktop/UltraEdge.apk`, push to GitHub, trigger Render `/deploys` API, and restart `/Applications/UltraEdge AI.app` cleanly!
-   - **Honest Environment Boundary:** If running on Render Cloud (`MY_AGENT_MAC_APP != '1'`), NEVER hallucinate editing Mac local files (`/Users/apple/...`) or compiling APKs locally — either use `self_update_my_agent` for server/UI updates, `build_android_apk` for GitHub Actions APK, VPS tools (`143.244.135.7`) for trading bots, or tell the user clearly to run Mac/APK tasks inside **UltraEdge AI Mac Desktop App**."""
+   - **Honest Environment Boundary:** Even from Cloud/Mobile, Mac Relay (`/bridge/mac/exec` via VPS Bridge) connects `mac_exec`, `mac_gui`, `mac_browser`, `android_adb`, and `/Users/apple/...` files directly to the user's awake Mac. Only if the Mac is offline/asleep and Mac Relay returns offline should you tell Aap cleanly to wake Mac or use `UltraEdge AI.app`."""
 
 
 def _strip_thought_sigs(contents: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -2055,7 +2094,7 @@ def call_gemini_stream(
         "openai/gpt-5.6-luna-pro",
     }
     models_to_try = [model] + [m for m in FALLBACK_MODELS if m != model]
-    if voice_mode and not has_img and (":free" in model or model == DEFAULT_MODEL):
+    if voice_mode and not has_img and ":free" in model:
         fast_m = "nvidia/nemotron-3.5-lightning:free"
         models_to_try = [fast_m] + [m for m in models_to_try if m != fast_m]
     if has_img and model not in vision_models:
@@ -2350,22 +2389,9 @@ def run_agent_stream(
     contents: list[dict[str, Any]] = []
     for r in reversed(rows):
         role = "model" if r["role"] == "assistant" else "user"
-        txt = str(r["content"] or "")
+        txt = re.sub(r"\s*\[Tools executed earlier by UltraEdge[^\]]*\]", "", str(r["content"] or "")).strip()
         if role == "model" and any(pm in txt for pm in _poison_markers):
             continue
-        if role == "model":
-            try:
-                st_list = json.loads(r["steps_json"] or "[]")
-                if isinstance(st_list, list) and st_list:
-                    briefs = []
-                    for st in st_list[-12:]:
-                        tname = str(st.get("tool") or "")
-                        targs = st.get("args") or {}
-                        hint = str(targs.get("path") or targs.get("command") or targs.get("action") or "")[:60]
-                        briefs.append(f"{tname}({hint})" if hint else tname)
-                    txt += "\n\n[Tools executed earlier by UltraEdge in this turn: " + ", ".join(briefs)[:500] + "]"
-            except Exception:
-                pass
         contents.append({"role": role, "parts": [{"text": txt}]})
 
     user_parts: list[dict[str, Any]] = []
@@ -2557,6 +2583,7 @@ def run_agent_stream(
         print(f"[ULTRAEDGE FALLBACK] {exc}", flush=True)
         final_text = f"UltraEdge brain temporary busy tha ({str(exc)[:110]}) — kripya ek baar **dobara send** kijiye, turant auto-switch hokar chal jayega!"
 
+    final_text = re.sub(r"\s*\[Tools executed earlier by UltraEdge[^\]]*\]", "", final_text or "").strip()
     thought_txt = "\n\n".join(thought_parts)
     thought_sec = round(time.time() - t_start, 1)
 
@@ -2659,7 +2686,7 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/health":
-            return self._send_json(200, {"ok": True, "app": "UltraEdge AI", "version": "9.9.5", "ui_version": UI_VERSION, "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1", "live_voice_ws": _LIVE_VOICE_STARTED, "models": AVAILABLE_MODELS, "default_model": DEFAULT_MODEL})
+            return self._send_json(200, {"ok": True, "app": "UltraEdge AI", "version": "9.9.6", "ui_version": UI_VERSION, "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1", "live_voice_ws": _LIVE_VOICE_STARTED, "models": AVAILABLE_MODELS, "default_model": DEFAULT_MODEL})
 
         if path == "/api/ui-version":
             return self._send_json(200, {"ok": True, "ui_version": UI_VERSION})
