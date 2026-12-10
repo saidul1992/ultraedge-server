@@ -743,6 +743,14 @@
       </button>
     </div>
 
+    <div id="apkUpdateBar" style="display:none;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;background:rgba(56,189,248,.10);border-bottom:1px solid rgba(56,189,248,.24);font-size:12px;color:var(--text-hi);">
+      <span>⚡ Naya <b>UltraEdge v9.9.1 APK</b> ready (Native Camera + Voice Fix)</span>
+      <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+        <a href="/download/UltraEdge.apk" target="_blank" style="padding:4px 10px;border-radius:7px;background:var(--accent);color:#06121f;font-weight:700;text-decoration:none;">Update APK</a>
+        <button onclick="$('apkUpdateBar').style.display='none'" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;">✕</button>
+      </div>
+    </div>
+
     <div id="chatScroll"></div>
 
     <!-- ANTIGRAVITY COMPOSER -->
@@ -914,6 +922,32 @@
   </div>
 </div>
 
+<!-- CAMERA / APK UPDATE MODAL -->
+<div id="camModal" style="display:none;position:fixed;inset:0;z-index:900;background:rgba(5,5,7,.88);backdrop-filter:blur(10px);align-items:center;justify-content:center;padding:16px;" onclick="if(event.target===this)closeCamModal()">
+  <div class="modal-card" style="max-width:460px;height:auto;max-height:90vh;">
+    <div class="modal-hdr">
+      <span id="camModalTitle" style="font-weight:600;color:var(--text-hi);font-size:13.5px;">📷 Camera</span>
+      <button class="sm-btn" onclick="closeCamModal()">Close</button>
+    </div>
+    <div id="camLiveWrap" style="display:none;flex-direction:column;gap:12px;padding:14px;align-items:center;">
+      <video id="camVideo" autoplay playsinline muted style="width:100%;max-height:54vh;border-radius:10px;background:#000;object-fit:cover;"></video>
+      <div style="display:flex;gap:10px;width:100%;justify-content:center;flex-wrap:wrap;">
+        <button class="sm-btn blue" id="camSnapBtn" style="padding:9px 18px;font-size:13px;">📸 Take Photo</button>
+        <button class="sm-btn" id="camFlipBtn" style="padding:9px 14px;font-size:13px;">🔄 Flip</button>
+        <button class="sm-btn" id="camSysFallbackBtn" style="padding:9px 14px;font-size:13px;">🖼️ Pick Photo</button>
+      </div>
+    </div>
+    <div id="camApkWrap" style="display:none;flex-direction:column;gap:12px;padding:18px;text-align:center;">
+      <div style="font-size:14px;font-weight:600;color:var(--text-hi);">Native Camera ke liye UltraEdge APK Update Karein</div>
+      <div style="font-size:12.5px;color:var(--muted);line-height:1.5;">Aapke phone par abhi purana APK version chal raha hai jisme direct System Camera bridge nahi tha. <b>UltraEdge v9.9.1</b> install karte hi 1-click me Camera aur Voice dono seamlessly chalenge.</div>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
+        <a id="camApkDlBtn" href="/download/UltraEdge.apk" target="_blank" style="display:block;padding:11px 16px;border-radius:10px;background:var(--accent);color:#06121f;font-weight:700;font-size:13.5px;text-decoration:none;">⚡ Download &amp; Install UltraEdge v9.9.1 APK</a>
+        <button class="sm-btn" id="camPickerFallbackBtn" style="padding:10px 14px;font-size:13px;">🖼️ Abhi ke liye Photo Picker kholein</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- REALTIME VOICE OVERLAY -->
 <div id="voiceOverlay" class="state-listening">
   <div class="v-top">
@@ -951,7 +985,7 @@
 </div>
 
 <script>
-const UI_VERSION = "9.9.0";
+const UI_VERSION = "9.9.1";
 const API = window.location.origin;
 let TOKEN = localStorage.getItem("my_agent_token") || "";
 let CONV_ID = localStorage.getItem("my_agent_conv") || "";
@@ -1808,6 +1842,10 @@ async function boot() {
   const d = await r.json();
   HAS_LIVE_WS = !!d.live_voice_ws;
   if (d.mac_app) { document.documentElement.classList.add("mac-app"); document.body.classList.add("mac-app"); }
+  if (window.AndroidVoice) {
+    const ev = (typeof window.AndroidVoice.getEngineVersion === "function") ? Number(window.AndroidVoice.getEngineVersion() || 0) : 0;
+    if (ev < 991) $("apkUpdateBar").style.display = "flex";
+  }
   ALL_MODELS = d.models || [];
   const sel = $("modelSelect"); sel.innerHTML = "";
   ALL_MODELS.forEach(m => { const o = document.createElement("option"); o.value = m.id; o.textContent = m.label; sel.appendChild(o); });
@@ -2005,10 +2043,66 @@ $("attachBtn").onclick = (e) => {
   $("attachMenu").classList.toggle("show");
 };
 $("optCodeFile").onclick = () => { $("attachMenu").classList.remove("show"); $("codeFileInput").click(); };
-$("optCamera").onclick = () => {
+let CAM_STREAM = null, CAM_FACING = "environment";
+function stopCamStream() {
+  if (CAM_STREAM) { try { CAM_STREAM.getTracks().forEach(t => t.stop()); } catch (_) {} CAM_STREAM = null; }
+  const v = $("camVideo"); if (v) v.srcObject = null;
+}
+window.closeCamModal = () => {
+  stopCamStream();
+  $("camModal").style.display = "none";
+  $("camLiveWrap").style.display = "none";
+  $("camApkWrap").style.display = "none";
+};
+async function startWebCamStream() {
+  stopCamStream();
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return false;
+  try {
+    CAM_STREAM = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: CAM_FACING } }, audio: false });
+    $("camModalTitle").textContent = "📷 Take Photo";
+    $("camApkWrap").style.display = "none";
+    $("camLiveWrap").style.display = "flex";
+    $("camModal").style.display = "flex";
+    $("camVideo").srcObject = CAM_STREAM;
+    return true;
+  } catch (_) {
+    stopCamStream();
+    return false;
+  }
+}
+$("camFlipBtn").onclick = () => { CAM_FACING = CAM_FACING === "environment" ? "user" : "environment"; startWebCamStream(); };
+$("camSnapBtn").onclick = () => {
+  const v = $("camVideo"); if (!v || !v.videoWidth) return;
+  const maxS = 1280; let w = v.videoWidth, h = v.videoHeight;
+  if (w > maxS || h > maxS) { const s = maxS / Math.max(w, h); w = Math.round(w * s); h = Math.round(h * s); }
+  const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+  cv.getContext("2d").drawImage(v, 0, 0, w, h);
+  const u = cv.toDataURL("image/jpeg", 0.86);
+  closeCamModal();
+  ATTACH_B64 = u.split(",")[1]; ATTACH_MIME = "image/jpeg";
+  $("imgThumb").src = u; $("imgThumb").style.display = "block";
+  $("attachLbl").textContent = "Camera photo attached"; $("imgBar").style.display = "flex";
+  resetSendBtn(); $("msgInput").focus();
+};
+$("camSysFallbackBtn").onclick = () => { closeCamModal(); $("camInput").click(); };
+$("camPickerFallbackBtn").onclick = () => { closeCamModal(); $("imgInput").click(); };
+$("optCamera").onclick = async () => {
   $("attachMenu").classList.remove("show");
   if (window.AndroidVoice && typeof window.AndroidVoice.openCamera === "function") {
     try { window.AndroidVoice.openCamera(); return; } catch (_) {}
+  }
+  const isTouchMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+  if (!window.AndroidVoice && isTouchMobile) {
+    $("camInput").click();
+    return;
+  }
+  if (await startWebCamStream()) return;
+  if (window.AndroidVoice) {
+    $("camModalTitle").textContent = "⚡ APK Update Required for Camera";
+    $("camLiveWrap").style.display = "none";
+    $("camApkWrap").style.display = "flex";
+    $("camModal").style.display = "flex";
+    return;
   }
   $("camInput").click();
 };
