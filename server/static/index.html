@@ -744,7 +744,7 @@
     </div>
 
     <div id="apkUpdateBar" style="display:none;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;background:rgba(56,189,248,.10);border-bottom:1px solid rgba(56,189,248,.24);font-size:12px;color:var(--text-hi);">
-      <span>⚡ Naya <b>UltraEdge v9.9.2 APK</b> ready (Mac Icon + Camera + Voice Fix)</span>
+      <span>⚡ Naya <b>UltraEdge v9.9.3 APK</b> ready (Turbo Voice Speed + Mac Icon + Camera)</span>
       <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
         <a href="/download/UltraEdge.apk" target="_blank" style="padding:4px 10px;border-radius:7px;background:var(--accent);color:#06121f;font-weight:700;text-decoration:none;">Update APK</a>
         <button onclick="$('apkUpdateBar').style.display='none'" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;">✕</button>
@@ -939,9 +939,9 @@
     </div>
     <div id="camApkWrap" style="display:none;flex-direction:column;gap:12px;padding:18px;text-align:center;">
       <div style="font-size:14px;font-weight:600;color:var(--text-hi);">Native Camera ke liye UltraEdge APK Update Karein</div>
-      <div style="font-size:12.5px;color:var(--muted);line-height:1.5;">Aapke phone par abhi purana APK version chal raha hai jisme direct System Camera bridge nahi tha. <b>UltraEdge v9.9.2</b> install karte hi 1-click me Camera, Voice aur naya Mac-style icon sab active ho jayega.</div>
+      <div style="font-size:12.5px;color:var(--muted);line-height:1.5;">Aapke phone par abhi purana APK version chal raha hai jisme direct System Camera bridge nahi tha. <b>UltraEdge v9.9.3</b> install karte hi 1-click me Turbo Voice Speed, Camera aur Mac-style icon sab active ho jayega.</div>
       <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
-        <a id="camApkDlBtn" href="/download/UltraEdge.apk" target="_blank" style="display:block;padding:11px 16px;border-radius:10px;background:var(--accent);color:#06121f;font-weight:700;font-size:13.5px;text-decoration:none;">⚡ Download &amp; Install UltraEdge v9.9.2 APK</a>
+        <a id="camApkDlBtn" href="/download/UltraEdge.apk" target="_blank" style="display:block;padding:11px 16px;border-radius:10px;background:var(--accent);color:#06121f;font-weight:700;font-size:13.5px;text-decoration:none;">⚡ Download &amp; Install UltraEdge v9.9.3 APK</a>
         <button class="sm-btn" id="camPickerFallbackBtn" style="padding:10px 14px;font-size:13px;">🖼️ Abhi ke liye Photo Picker kholein</button>
       </div>
     </div>
@@ -952,7 +952,13 @@
 <div id="voiceOverlay" class="state-listening">
   <div class="v-top">
     <div class="v-badge"><span style="width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block;"></span> <span id="voiceBadgeTxt">Realtime Voice · Live</span></div>
-    <div style="display:flex;gap:6px;">
+    <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
+      <select id="voiceSpeedSel" class="v-lang" title="Voice Speed">
+        <option value="1.0">1.0x Normal</option>
+        <option value="1.2">1.2x Fast</option>
+        <option value="1.35">1.35x Max</option>
+        <option value="1.5">1.5x Turbo</option>
+      </select>
       <select id="voiceProfileSel" class="v-lang">
         <option value="Aoede">Aoede · Warm</option>
         <option value="Kore">Kore · Crisp</option>
@@ -985,7 +991,7 @@
 </div>
 
 <script>
-const UI_VERSION = "9.9.2";
+const UI_VERSION = "9.9.3";
 const API = window.location.origin;
 let TOKEN = localStorage.getItem("my_agent_token") || "";
 let CONV_ID = localStorage.getItem("my_agent_conv") || "";
@@ -1844,7 +1850,7 @@ async function boot() {
   if (d.mac_app) { document.documentElement.classList.add("mac-app"); document.body.classList.add("mac-app"); }
   if (window.AndroidVoice) {
     const ev = (typeof window.AndroidVoice.getEngineVersion === "function") ? Number(window.AndroidVoice.getEngineVersion() || 0) : 0;
-    if (ev < 992) $("apkUpdateBar").style.display = "flex";
+    if (ev < 993) $("apkUpdateBar").style.display = "flex";
   }
   ALL_MODELS = d.models || [];
   const sel = $("modelSelect"); sel.innerHTML = "";
@@ -2207,10 +2213,12 @@ $("micBtn").onclick = () => {
   REC.start();
 };
 
-// REALTIME VOICE OVERLAY + CONVERSATIONAL NEURAL FALLBACK
+// REALTIME VOICE OVERLAY + ULTRA-LOW-LATENCY PIPELINED NEURAL VOICE
 let VOICE_ACTIVE = false, VOICE_MUTED = false, VOICE_STATE = "idle", VOICE_DICTATE_ONLY = false, VOICE_REALTIME_MODE = false;
 let LIVE_WS_PORT = 8089, VOICE_ABORT = null, WEB_REC = null, PLAY_CTX = null, PLAY_SRC = null, BARGE_STREAM = null, BARGE_CTX = null, BARGE_RAF = null;
 let LIVE_WS_READY = false, LIVE_WS_FAILS = 0, LAST_SPOKEN_TEXT = "", LAST_SPOKEN_LANG = "hi-IN";
+let VOICE_SPEED = parseFloat(localStorage.getItem("my_agent_vspeed") || "1.35") || 1.35;
+let VOICE_PLAY_GEN = 0, _resolveTtsDone = null;
 
 function hasNativeRealtimeEngine() { return !!(window.AndroidVoice && typeof window.AndroidVoice.startLiveCall === "function"); }
 function switchToNeuralVoiceFallback() {
@@ -2218,9 +2226,9 @@ function switchToNeuralVoiceFallback() {
   LIVE_WS_READY = false;
   try { if (window.AndroidVoice && window.AndroidVoice.stopLiveCall) window.AndroidVoice.stopLiveCall(); } catch (_) {}
   if (!VOICE_ACTIVE) return;
-  $("voiceBadgeTxt").textContent = "Neural Voice · Live";
+  $("voiceBadgeTxt").textContent = "Turbo Voice · Live";
   $("voiceCaption").textContent = voiceReadyCaption($("voiceLangSel").value || "hi-IN");
-  setTimeout(voiceStartListening, 180);
+  setTimeout(voiceStartListening, 50);
 }
 function buildLiveWsUrl() {
   const isHttps = window.location.protocol === "https:";
@@ -2306,13 +2314,15 @@ function setVoiceUI(st, label) {
   const ov = $("voiceOverlay"); ov.classList.remove("state-listening", "state-thinking", "state-speaking"); ov.classList.add("state-" + st);
   $("voiceStateLbl").textContent = label || (st === "listening" ? "Listening..." : (st === "thinking" ? "Thinking..." : "Speaking..."));
 }
-function cleanForSpeech(md) { return String(md || "").replace(/```[\s\S]*?```/g, " Code screen par likh diya hai. ").replace(/https?:\/\/\S+/g, "").replace(/[#*_`~|>[\]]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 850); }
+function cleanForSpeech(md) { return String(md || "").replace(/```[\s\S]*?```/g, " Code screen par likh diya hai. ").replace(/https?:\/\/\S+/g, "").replace(/[#*_`~|>[\]]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 1400); }
 function stopWebBargeIn() {
   if (BARGE_RAF) { cancelAnimationFrame(BARGE_RAF); BARGE_RAF = null; }
   if (BARGE_CTX) { try { BARGE_CTX.close(); } catch(_){} BARGE_CTX = null; }
   if (BARGE_STREAM) { try { BARGE_STREAM.getTracks().forEach(t => t.stop()); } catch(_){} BARGE_STREAM = null; }
 }
 function voiceStopAllAudio() {
+  VOICE_PLAY_GEN++;
+  if (_resolveTtsDone) { const fn = _resolveTtsDone; _resolveTtsDone = null; try { fn(); } catch (_) {} }
   stopWebBargeIn();
   if (VOICE_ABORT) { try { VOICE_ABORT.abort(); } catch(_){} VOICE_ABORT = null; }
   stopCurrentPlayback();
@@ -2339,62 +2349,156 @@ function voiceStartListening() {
   WEB_REC.onend = () => {
     WEB_REC = null; const spoken = finalTxt.trim(); if (!VOICE_ACTIVE || VOICE_MUTED) return;
     if (spoken) handleVoiceUtterance(spoken);
-    else setTimeout(() => { if (VOICE_ACTIVE && !VOICE_MUTED && VOICE_STATE === "listening") voiceStartListening(); }, 600);
+    else setTimeout(() => { if (VOICE_ACTIVE && !VOICE_MUTED && VOICE_STATE === "listening") voiceStartListening(); }, 160);
   };
-  WEB_REC.onerror = () => { WEB_REC = null; if (VOICE_ACTIVE && !VOICE_MUTED && VOICE_STATE === "listening") setTimeout(voiceStartListening, 1000); };
+  WEB_REC.onerror = () => { WEB_REC = null; if (VOICE_ACTIVE && !VOICE_MUTED && VOICE_STATE === "listening") setTimeout(voiceStartListening, 260); };
   try { WEB_REC.start(); } catch (_) {}
 }
-function speakWebFallback(spoken, lang) {
+function speakWebFallback(spoken, lang, onDoneCb) {
   if (window.speechSynthesis && typeof SpeechSynthesisUtterance !== "undefined") {
     try {
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(spoken);
       u.lang = lang || "hi-IN";
-      u.rate = 1.03;
+      u.rate = Math.max(0.85, Math.min(1.85, VOICE_SPEED));
       const vs = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
       const match = vs.find(v => (v.lang || "").toLowerCase().startsWith((lang || "hi").split("-")[0].toLowerCase()));
       if (match) u.voice = match;
-      u.onend = () => { if (VOICE_ACTIVE && !VOICE_REALTIME_MODE && !VOICE_MUTED) setTimeout(voiceStartListening, 320); };
-      u.onerror = () => { if (VOICE_ACTIVE && !VOICE_REALTIME_MODE && !VOICE_MUTED) setTimeout(voiceStartListening, 450); };
+      const done = () => {
+        if (onDoneCb) onDoneCb();
+        else if (VOICE_ACTIVE && !VOICE_REALTIME_MODE && !VOICE_MUTED) setTimeout(voiceStartListening, 50);
+      };
+      u.onend = done;
+      u.onerror = done;
       window.speechSynthesis.speak(u);
       return true;
     } catch (_) {}
   }
   return false;
 }
+function playTtsDataPromise(dataPromise, spoken, lang, runGen) {
+  return new Promise(async (resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      if (_resolveTtsDone === finish) _resolveTtsDone = null;
+      resolve();
+    };
+    let d = null;
+    try { d = await dataPromise; } catch (_) {}
+    if (runGen !== VOICE_PLAY_GEN || !VOICE_ACTIVE || VOICE_REALTIME_MODE) return finish();
+    LAST_SPOKEN_TEXT = spoken; LAST_SPOKEN_LANG = lang;
+    setVoiceUI("speaking", "Speaking...");
+    _resolveTtsDone = finish;
+    try {
+      if (d && (d.b64 || d.url)) {
+        if (d.b64 && window.AndroidVoice && typeof window.AndroidVoice.playMp3Base64 === "function") {
+          window.AndroidVoice.playMp3Base64(d.b64, VOICE_SPEED);
+          return;
+        }
+        if (d.url && window.AndroidVoice && window.AndroidVoice.playMp3Url) {
+          window.AndroidVoice.playMp3Url(API + d.url);
+          return;
+        }
+        const pl = $("voicePlayer");
+        pl.src = d.b64 ? ("data:audio/mpeg;base64," + d.b64) : (API + d.url);
+        pl.volume = 1.0;
+        try { pl.playbackRate = Math.max(0.85, Math.min(1.85, VOICE_SPEED)); } catch (_) {}
+        pl.onended = finish;
+        pl.onerror = () => { if (!speakWebFallback(spoken, lang, finish)) finish(); };
+        await pl.play();
+        try { pl.playbackRate = Math.max(0.85, Math.min(1.85, VOICE_SPEED)); } catch (_) {}
+        return;
+      }
+    } catch (_) {}
+    if (window.AndroidVoice && window.AndroidVoice.speak) { window.AndroidVoice.speak(spoken, lang); return; }
+    if (speakWebFallback(spoken, lang, finish)) return;
+    finish();
+  });
+}
 async function voiceSpeakText(text) {
   if (!VOICE_ACTIVE || VOICE_REALTIME_MODE) return;
   const spoken = cleanForSpeech(text); if (!spoken) { voiceStartListening(); return; }
   const lang = $("voiceLangSel").value || "hi-IN";
-  LAST_SPOKEN_TEXT = spoken; LAST_SPOKEN_LANG = lang;
-  setVoiceUI("speaking", "Speaking...");
-  try {
-    const r = await fetch(API + "/api/tts", { method: "POST", headers: hdrs({ "Content-Type": "application/json" }), body: JSON.stringify({ text: spoken, lang, profile: 0 }) });
-    if (!VOICE_ACTIVE) return;
-    if (r.ok) {
-      const d = await r.json(); const mp3FullUrl = API + d.url;
-      if (window.AndroidVoice && window.AndroidVoice.playMp3Url) { window.AndroidVoice.playMp3Url(mp3FullUrl); return; }
-      const pl = $("voicePlayer");
-      pl.src = mp3FullUrl; pl.volume = 1.0;
-      pl.onended = () => { if (VOICE_ACTIVE && !VOICE_MUTED) setTimeout(voiceStartListening, 320); };
-      pl.onerror = () => { if (!speakWebFallback(spoken, lang) && VOICE_ACTIVE && !VOICE_MUTED) setTimeout(voiceStartListening, 600); };
-      await pl.play(); return;
-    }
-  } catch (_) {}
-  if (window.AndroidVoice && window.AndroidVoice.speak) { window.AndroidVoice.speak(spoken, lang); return; }
-  if (speakWebFallback(spoken, lang)) return;
-  if (VOICE_ACTIVE && !VOICE_MUTED) setTimeout(voiceStartListening, 900);
+  const runGen = ++VOICE_PLAY_GEN;
+  const p = fetch(API + "/api/tts", {
+    method: "POST", headers: hdrs({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ text: spoken, lang, profile: 0, speed: VOICE_SPEED })
+  }).then(r => r.ok ? r.json() : null).catch(() => null);
+  await playTtsDataPromise(p, spoken, lang, runGen);
+  if (runGen === VOICE_PLAY_GEN && VOICE_ACTIVE && !VOICE_REALTIME_MODE && !VOICE_MUTED) setTimeout(voiceStartListening, 50);
 }
 async function handleVoiceUtterance(spoken) {
   if (!VOICE_ACTIVE || VOICE_REALTIME_MODE || !spoken.trim()) return;
   if (!CONV_ID) await createNewChat();
+  const lang = $("voiceLangSel").value || "hi-IN";
+  const runGen = ++VOICE_PLAY_GEN;
   setVoiceUI("thinking", "Thinking..."); $("voiceUserHeard").textContent = `"${spoken}"`; $("voiceCaption").textContent = "";
   appendSaved({ role: "user", content: spoken, has_image: false });
-  VOICE_ABORT = new AbortController(); let finalReply = "";
+  VOICE_ABORT = new AbortController();
+  let finalReply = "", spokenOffset = 0, streamEnded = false, qRunning = false;
+  const chunkQueue = [];
+
+  const pumpQueue = async () => {
+    if (qRunning) return;
+    qRunning = true;
+    try {
+      while (chunkQueue.length > 0) {
+        if (runGen !== VOICE_PLAY_GEN || !VOICE_ACTIVE || VOICE_REALTIME_MODE) return;
+        const item = chunkQueue.shift();
+        await playTtsDataPromise(item.p, item.s, lang, runGen);
+      }
+      if (streamEnded && runGen === VOICE_PLAY_GEN && VOICE_ACTIVE && !VOICE_REALTIME_MODE && !VOICE_MUTED) {
+        setTimeout(voiceStartListening, 45);
+      }
+    } finally {
+      qRunning = false;
+    }
+  };
+  const enqueueChunk = (rawChunk) => {
+    const s = cleanForSpeech(rawChunk);
+    if (!s || runGen !== VOICE_PLAY_GEN) return;
+    const p = fetch(API + "/api/tts", {
+      method: "POST", headers: hdrs({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ text: s, lang, profile: 0, speed: VOICE_SPEED })
+    }).then(r => r.ok ? r.json() : null).catch(() => null);
+    chunkQueue.push({ s, p });
+    pumpQueue();
+  };
+  const flushSpeechSegments = (rawTxt, isFinal) => {
+    const cleaned = cleanForSpeech(rawTxt);
+    while (cleaned.length > spokenOffset) {
+      const rem = cleaned.slice(spokenOffset);
+      let cut = -1;
+      const mSent = rem.match(/[.!?।\n]+(?:\s|$)/);
+      if (mSent && mSent.index !== undefined && (mSent.index + mSent[0].length) >= 12) {
+        cut = mSent.index + mSent[0].length;
+      } else {
+        const mClause = rem.match(/[,;:]\s/);
+        if (mClause && mClause.index !== undefined && mClause.index >= 32) {
+          cut = mClause.index + mClause[0].length;
+        }
+      }
+      if (cut > 0) {
+        const seg = rem.slice(0, cut).trim();
+        spokenOffset += cut;
+        if (seg) enqueueChunk(seg);
+      } else if (isFinal) {
+        const tail = rem.trim();
+        spokenOffset = cleaned.length;
+        if (tail) enqueueChunk(tail);
+        break;
+      } else {
+        break;
+      }
+    }
+  };
+
   try {
     const resp = await fetch(API + "/api/chat/stream", {
       method: "POST", headers: hdrs({ "Content-Type": "application/json" }), signal: VOICE_ABORT.signal,
-      body: JSON.stringify({ conv_id: CONV_ID, message: spoken, model: $("modelSelect").value, mode: "fast", voice_mode: true, voice_lang: $("voiceLangSel").value || "hi-IN" }),
+      body: JSON.stringify({ conv_id: CONV_ID, message: spoken, model: $("modelSelect").value, mode: "fast", voice_mode: true, voice_lang: lang }),
     });
     const reader = resp.body.getReader(), dec = new TextDecoder(); let buf = "", evt = "";
     while (true) {
@@ -2406,14 +2510,27 @@ async function handleVoiceUtterance(spoken) {
         else if (line.startsWith("data:")) {
           let d = {}; try { d = JSON.parse(line.slice(5).trim()); } catch (_) {}
           if (evt === "tool_call") setVoiceUI("thinking", niceToolLabel(d.tool).replace(/`/g,"") + "...");
-          else if (evt === "delta" && d.text) { finalReply = d.text; $("voiceCaption").textContent = cleanForSpeech(d.text); }
-          else if (evt === "done") { finalReply = d.content || finalReply; $("voiceCaption").textContent = cleanForSpeech(finalReply); appendSaved({ role: "assistant", content: finalReply, steps: d.steps || [] }); }
+          else if (evt === "delta" && d.text) {
+            finalReply = d.text;
+            $("voiceCaption").textContent = cleanForSpeech(d.text);
+            flushSpeechSegments(finalReply, false);
+          } else if (evt === "done") {
+            finalReply = d.content || finalReply;
+            $("voiceCaption").textContent = cleanForSpeech(finalReply);
+            appendSaved({ role: "assistant", content: finalReply, steps: d.steps || [] });
+          }
         }
       }
     }
-    loadConvs(); if (VOICE_ACTIVE) voiceSpeakText(finalReply);
+    loadConvs();
+    streamEnded = true;
+    flushSpeechSegments(finalReply, true);
+    if (!qRunning && chunkQueue.length === 0 && runGen === VOICE_PLAY_GEN && VOICE_ACTIVE && !VOICE_REALTIME_MODE && !VOICE_MUTED) {
+      setTimeout(voiceStartListening, 45);
+    }
   } catch (e) {
-    if (VOICE_ACTIVE && e.name !== "AbortError") { $("voiceCaption").textContent = "Network thoda slow tha — dobara boliye!"; setTimeout(voiceStartListening, 1000); }
+    streamEnded = true;
+    if (VOICE_ACTIVE && e.name !== "AbortError") { $("voiceCaption").textContent = "Network thoda slow tha — dobara boliye!"; setTimeout(voiceStartListening, 350); }
   }
 }
 
@@ -2422,21 +2539,33 @@ window.onAndroidVoiceResult = (txt) => {
   $("micBtn").classList.remove("rec");
   if (VOICE_DICTATE_ONLY) { VOICE_DICTATE_ONLY = false; if (txt) { $("msgInput").value = ($("msgInput").value + " " + txt).trim(); $("msgInput").dispatchEvent(new Event("input")); } return; }
   if (!VOICE_ACTIVE || VOICE_REALTIME_MODE) return;
-  if (txt && txt.trim()) handleVoiceUtterance(txt.trim()); else if (!VOICE_MUTED) setTimeout(voiceStartListening, 500);
+  if (txt && txt.trim()) handleVoiceUtterance(txt.trim()); else if (!VOICE_MUTED) setTimeout(voiceStartListening, 100);
 };
-window.onAndroidVoiceError = () => { $("micBtn").classList.remove("rec"); VOICE_DICTATE_ONLY = false; if (VOICE_ACTIVE && !VOICE_REALTIME_MODE && !VOICE_MUTED && VOICE_STATE === "listening") setTimeout(voiceStartListening, 800); };
+window.onAndroidVoiceError = () => { $("micBtn").classList.remove("rec"); VOICE_DICTATE_ONLY = false; if (VOICE_ACTIVE && !VOICE_REALTIME_MODE && !VOICE_MUTED && VOICE_STATE === "listening") setTimeout(voiceStartListening, 180); };
 window.onAndroidVoiceRms = (db) => { if (VOICE_ACTIVE && !VOICE_REALTIME_MODE && VOICE_STATE === "listening") $("voiceRing").style.transform = `scale(${(1.0 + Math.max(0, Math.min(0.28, (db - 1) * 0.03))).toFixed(2)})`; };
-window.onAndroidSpeakDone = () => { if (VOICE_ACTIVE && !VOICE_REALTIME_MODE && !VOICE_MUTED) setTimeout(voiceStartListening, 350); };
+window.onAndroidSpeakDone = () => {
+  if (_resolveTtsDone) { const fn = _resolveTtsDone; _resolveTtsDone = null; fn(); return; }
+  if (VOICE_ACTIVE && !VOICE_REALTIME_MODE && !VOICE_MUTED) setTimeout(voiceStartListening, 50);
+};
 window.onAndroidPlayError = () => {
-  if (!VOICE_ACTIVE || VOICE_REALTIME_MODE) return;
+  if (!VOICE_ACTIVE || VOICE_REALTIME_MODE) { if (_resolveTtsDone) { const fn = _resolveTtsDone; _resolveTtsDone = null; fn(); } return; }
   if (window.AndroidVoice && window.AndroidVoice.speak && LAST_SPOKEN_TEXT) {
     window.AndroidVoice.speak(LAST_SPOKEN_TEXT, LAST_SPOKEN_LANG);
+  } else if (_resolveTtsDone) {
+    const fn = _resolveTtsDone; _resolveTtsDone = null; fn();
   } else if (!VOICE_MUTED) {
-    setTimeout(voiceStartListening, 450);
+    setTimeout(voiceStartListening, 120);
   }
 };
-window.onAndroidBargeIn = () => { if (!VOICE_ACTIVE || VOICE_REALTIME_MODE) return; if (VOICE_ABORT) { try { VOICE_ABORT.abort(); } catch(_){} VOICE_ABORT = null; } setVoiceUI("listening", "Listening..."); $("voiceUserHeard").textContent = ""; };
+window.onAndroidBargeIn = () => { if (!VOICE_ACTIVE || VOICE_REALTIME_MODE) return; voiceStopAllAudio(); setVoiceUI("listening", "Listening..."); $("voiceUserHeard").textContent = ""; };
 
+$("voiceSpeedSel").onchange = () => {
+  VOICE_SPEED = parseFloat($("voiceSpeedSel").value || "1.35") || 1.35;
+  localStorage.setItem("my_agent_vspeed", String(VOICE_SPEED));
+  if (window.AndroidVoice && typeof window.AndroidVoice.setVoiceSpeed === "function") {
+    try { window.AndroidVoice.setVoiceSpeed(VOICE_SPEED); } catch (_) {}
+  }
+};
 $("voiceProfileSel").onchange = () => { localStorage.setItem("my_agent_vname", $("voiceProfileSel").value); if (VOICE_ACTIVE && VOICE_REALTIME_MODE) startRealtimeCall(); };
 $("voiceLangSel").onchange = () => {
   localStorage.setItem("my_agent_vlang", $("voiceLangSel").value);
@@ -2446,12 +2575,18 @@ $("voiceLangSel").onchange = () => {
 $("voiceCallBtn").onclick = async () => {
   VOICE_ACTIVE = true; VOICE_MUTED = false; LIVE_WS_FAILS = 0; LIVE_WS_READY = false; ensureAudioUnlocked();
   const savedLang = localStorage.getItem("my_agent_vlang") || "hi-IN", savedVoice = localStorage.getItem("my_agent_vname") || "Aoede";
+  const savedSpd = localStorage.getItem("my_agent_vspeed") || "1.35";
+  VOICE_SPEED = parseFloat(savedSpd) || 1.35;
+  $("voiceSpeedSel").value = ["1.0", "1.2", "1.35", "1.5"].includes(savedSpd) ? savedSpd : "1.35";
+  if (window.AndroidVoice && typeof window.AndroidVoice.setVoiceSpeed === "function") {
+    try { window.AndroidVoice.setVoiceSpeed(VOICE_SPEED); } catch (_) {}
+  }
   $("voiceLangSel").value = ["hi-IN", "as-IN", "en-IN"].includes(savedLang) ? savedLang : "hi-IN";
   $("voiceProfileSel").value = ["Aoede", "Kore", "Leda", "Zephyr"].includes(savedVoice) ? savedVoice : "Aoede";
   $("voiceMuteBtn").classList.remove("muted"); $("voiceMuteBtn").textContent = "🎙️";
   $("voiceUserHeard").textContent = ""; $("voiceOverlay").style.display = "flex";
   if (hasNativeRealtimeEngine() && HAS_LIVE_WS) await startRealtimeCall();
-  else { VOICE_REALTIME_MODE = false; $("voiceBadgeTxt").textContent = "Neural Voice · Live"; $("voiceCaption").textContent = voiceReadyCaption($("voiceLangSel").value); voiceStartListening(); }
+  else { VOICE_REALTIME_MODE = false; $("voiceBadgeTxt").textContent = "Turbo Voice · Live"; $("voiceCaption").textContent = voiceReadyCaption($("voiceLangSel").value); voiceStartListening(); }
 };
 $("voiceTestBtn").onclick = () => {
   const vl = $("voiceLangSel").value || "hi-IN";

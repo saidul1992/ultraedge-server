@@ -179,7 +179,7 @@ async def _connect_gemini_live(
         try:
             gws = await asyncio.wait_for(
                 websockets.connect(url, max_size=None, ping_interval=20, ping_timeout=20),
-                timeout=10.0,
+                timeout=6.0,
             )
             setup_msg: dict[str, Any] = {
                 "setup": {
@@ -200,15 +200,15 @@ async def _connect_gemini_live(
                             "disabled": False,
                             "startOfSpeechSensitivity": "START_SENSITIVITY_HIGH",
                             "endOfSpeechSensitivity": "END_SENSITIVITY_HIGH",
-                            "prefixPaddingMs": 120,
-                            "silenceDurationMs": 450,
+                            "prefixPaddingMs": 60,
+                            "silenceDurationMs": 240,
                         }
                     },
                     "tools": [{"functionDeclarations": tool_decls}],
                 }
             }
             await gws.send(json.dumps(setup_msg))
-            raw_ack = await asyncio.wait_for(gws.recv(), timeout=10.0)
+            raw_ack = await asyncio.wait_for(gws.recv(), timeout=6.0)
             ack = json.loads(raw_ack)
             if "setupComplete" in ack:
                 return gws, model

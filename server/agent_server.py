@@ -44,7 +44,7 @@ from typing import Any
 IST = timezone(timedelta(hours=5, minutes=30))
 APP_DIR = Path(__file__).resolve().parent
 STATIC_DIR = APP_DIR / "static"
-UI_VERSION = "9.9.2"
+UI_VERSION = "9.9.3"
 
 _MAC_ENV_PATH = Path.home() / ".ultraedge_mac.env"
 if _MAC_ENV_PATH.is_file():
@@ -202,8 +202,8 @@ def store_tts_mp3(mp3: bytes) -> str:
     return tid
 
 
-def synthesize_neural_mp3(text: str, lang: str = "hi-IN", profile: int = 0) -> bytes:
-    """Synthesize warm female voice MP3 via edge-tts, with macOS `say` AAC fallback if edge_tts missing."""
+def synthesize_neural_mp3(text: str, lang: str = "hi-IN", profile: int = 0, speed: float = 1.0) -> bytes:
+    """Synthesize fast warm female voice MP3 via edge-tts, with macOS `say` AAC fallback if edge_tts missing."""
     clean = re.sub(r"[#*_`~|>\[\]]+", " ", text or "")
     clean = re.sub(r"\s+", " ", clean).strip()[:850]
     if not clean:
@@ -216,12 +216,16 @@ def synthesize_neural_mp3(text: str, lang: str = "hi-IN", profile: int = 0) -> b
             voice = "en-IN-NeerjaNeural"
         else:
             voice = "hi-IN-SwaraNeural"
+        spd = max(0.85, min(1.85, float(speed or 1.0)))
         if profile == 1:
-            rate, pitch = "-4%", "+4Hz"
+            base_pct, pitch = 6, "+3Hz"
         elif profile == 2:
-            rate, pitch = "+9%", "+2Hz"
+            base_pct, pitch = 20, "+2Hz"
         else:
-            rate, pitch = "+3%", "+1Hz"
+            base_pct, pitch = 15, "+1Hz"
+        # Combine base brisk voice articulation with modest server-side speedup; MediaPlayer applies fine PlaybackParams speed locally
+        rate_pct = max(-10, min(40, int(round(base_pct + (spd - 1.0) * 30))))
+        rate = f"{rate_pct:+d}%"
 
         async def _gen() -> bytes:
             comm = edge_tts.Communicate(clean, voice, rate=rate, pitch=pitch)
@@ -241,9 +245,10 @@ def synthesize_neural_mp3(text: str, lang: str = "hi-IN", profile: int = 0) -> b
 
     if sys.platform == "darwin":
         mac_voice = "Rishi" if lang == "en-IN" else "Lekha"
+        mac_wpm = str(int(max(165, min(280, round(205 * max(0.85, min(1.6, float(speed or 1.0))))))))
         tmp_aiff = Path(f"/tmp/ue_tts_{uuid.uuid4().hex[:8]}.m4a")
         try:
-            subprocess.run(["say", "-v", mac_voice, "-o", str(tmp_aiff), "--data-format=aac", clean], capture_output=True, timeout=15)
+            subprocess.run(["say", "-v", mac_voice, "-r", mac_wpm, "-o", str(tmp_aiff), "--data-format=aac", clean], capture_output=True, timeout=15)
             if tmp_aiff.is_file():
                 return tmp_aiff.read_bytes()
         finally:
@@ -1995,10 +2000,22 @@ def call_gemini_stream(
             "\n\n**ULTRAEDGE PRO STYLE:** Reply cleanly in concise Antigravity style (bullets + at most one table if needed). Use `browse_web`, `generate_image`, `save_memory`, or `schedule_task` whenever relevant."
         )
 
-    compact_limit = 150000 if any(k in model for k in ("muse-ember", "nemotron-3", "gemini", "claude", "gpt-5", "deepseek")) else 85000
+    if voice_mode:
+        compact_limit = 16000
+    else:
+        compact_limit = 150000 if any(k in model for k in ("muse-ember", "nemotron-3", "gemini", "claude", "gpt-5", "deepseek")) else 85000
     compact_c = _compact_contents(contents, max_chars=compact_limit)
     oa_messages, has_img = _contents_to_openai_messages(sys_txt, compact_c)
-    oa_tools = _build_openai_tools(exclude_tools=exclude_tools)
+    voice_ex = exclude_tools
+    if voice_mode and not has_img:
+        voice_core = {
+            "full_trading_overview", "delta_live_overview", "web_search", "fetch_url",
+            "run_command", "vps_run_command", "read_file", "list_files", "find_files",
+            "save_memory", "schedule_task", "create_artifact",
+        }
+        all_names = {t.get("name") for t in TOOL_DECLARATIONS if t.get("name")}
+        voice_ex = (exclude_tools or set()) | (all_names - voice_core)
+    oa_tools = _build_openai_tools(exclude_tools=voice_ex)
 
     vision_models = {
         "nvidia/nemotron-3.5-super-vl:free",
@@ -2035,8 +2052,8 @@ def call_gemini_stream(
             "messages": oa_messages,
             "stream": True,
             "temperature": 0.25,
-            "max_tokens": 16384,
-            "provider": {"sort": "throughput"},
+            "max_tokens": 1200 if voice_mode else 16384,
+            "provider": {"sort": "latency" if voice_mode else "throughput"},
         }
         if tool_choice_override != "none" and oa_tools:
             payload_obj["tools"] = oa_tools
@@ -2602,7 +2619,7 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/health":
-            return self._send_json(200, {"ok": True, "app": "UltraEdge AI", "version": "9.9.2", "ui_version": UI_VERSION, "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1", "live_voice_ws": _LIVE_VOICE_STARTED, "models": AVAILABLE_MODELS, "default_model": DEFAULT_MODEL})
+            return self._send_json(200, {"ok": True, "app": "UltraEdge AI", "version": "9.9.3", "ui_version": UI_VERSION, "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1", "live_voice_ws": _LIVE_VOICE_STARTED, "models": AVAILABLE_MODELS, "default_model": DEFAULT_MODEL})
 
         if path == "/api/ui-version":
             return self._send_json(200, {"ok": True, "ui_version": UI_VERSION})
@@ -2841,10 +2858,11 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
             txt = str(body.get("text") or "").strip()
             lang = str(body.get("lang") or "hi-IN").strip()
             prof = int(body.get("profile") or 0)
+            spd = float(body.get("speed") or 1.0)
             if not txt:
                 return self._send_json(400, {"error": "text required"})
             try:
-                mp3 = synthesize_neural_mp3(txt, lang, prof)
+                mp3 = synthesize_neural_mp3(txt, lang, prof, speed=spd)
                 tid = store_tts_mp3(mp3)
                 return self._send_json(200, {
                     "ok": True,
