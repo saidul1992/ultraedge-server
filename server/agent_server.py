@@ -1223,12 +1223,32 @@ def tool_self_update_my_agent(args: dict[str, Any], _ctx: dict[str, Any]) -> dic
             timeout=20,
         ) as r:
             res = json.loads(r.read().decode("utf-8"))
+        # 5) Trigger Render deploy explicitly if RENDER_API_KEY / local token exists (never rely only on webhook!)
+        render_deploy_id = ""
+        rtok = get_cfg("RENDER_API_KEY", "").strip()
+        if not rtok:
+            rtok_p = Path("/Users/apple/.gemini/antigravity/scratch/my-agent/.render_token")
+            if rtok_p.is_file():
+                rtok = rtok_p.read_text(errors="ignore").strip()
+        if rtok:
+            try:
+                dreq = urllib.request.Request(
+                    "https://api.render.com/v1/services/srv-dcbh5kbl550s73ck6ihg/deploys",
+                    data=b'{"clearCache":"do_not_clear"}',
+                    headers={"Authorization": f"Bearer {rtok}", "Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(dreq, timeout=10) as dr:
+                    render_deploy_id = str(json.loads(dr.read().decode()).get("id") or "")
+            except Exception:
+                pass
         diff_info = build_diff_summary(old_text, new_text, rel)
         return {
             "ok": True,
             "path": rel,
             "commit": (res.get("commit") or {}).get("sha", "")[:8],
-            "auto_deploy": "Render auto-deploy triggered — live in ~20 seconds!",
+            "render_deploy_id": render_deploy_id or None,
+            "auto_deploy": f"Render deploy {'triggered (' + render_deploy_id + ')' if render_deploy_id else 'queued via GitHub push'} — live in ~45s!",
             "added": diff_info["added"],
             "removed": diff_info["removed"],
             "diff": diff_info["diff"],
@@ -1811,7 +1831,13 @@ MANDATORY BEHAVIOR & WORKFLOWS:
    - **Step A (Calibrate Real Data First):** Check `data_cache_options/` + `data_cache_mcx_real/` (or fetch fresh option chain + 85d-chunked futures via `FyersClient`); calibrate option IV directly from live/cached real option bars before simulating 365D BS!
    - **Step B (Screen Orthogonal Alpha Families):** Test diverse setups (`PINBAR_15M`, `BB_SQ_EXP_15M`, `EMA20_PB_15M`, `DON20_15M`, `SMC_SWEEP_5M`, `ORB`, `SuperTrend`, `VR/Flow Physics`) fast by precomputing indicators once, comparing `1H` vs `4H`, `ATM` vs `1-ITM` vs `1-OTM`, `EMA13` runner vs fixed `RR`, and session windows.
    - **Step C (Mandatory Quantitative Autopsy Before Any Tweak):** Whenever optimizing or diagnosing weak performance/red months, ALWAYS print trade attribution by: **(1) Exit Reason (`SL`, `BE`, `TRAIL`, `EMA13`, `TSTOP`, `EOD`)**, **(2) Individual Setup PnL/PF**, **(3) Hour-of-Day IST**, **(4) Winner vs Loser feature averages (`ADX`, `ER`, `VWAP dist/ATR`, `Candle Range/ATR`, `1H/4H EMA Slope`)**, and **(5) Monthly 13-month & H1 vs H2 split**. Adopt a refinement ONLY if it strictly improves BOTH `H1` & `H2`, `PF`, `Drawdown`, and `Real Option Candles` without curve-fitting!
-   - **Step D (Realistic Costs & 1:1 Parity):** Always apply realistic brokerage (`₹20/order` + 18% GST), STT/CTT (`0.10%` NSE / `0.05%` MCX), exchange txn, and `0.4%–0.5%` option slippage (`0.12%` RT Delta); enforce equity margin caps & exact `1:1` live-vs-backtest signal parity (`0` mismatches) + put research scripts in `research/`!"""
+   - **Step D (Realistic Costs & 1:1 Parity):** Always apply realistic brokerage (`₹20/order` + 18% GST), STT/CTT (`0.10%` NSE / `0.05%` MCX), exchange txn, and `0.4%–0.5%` option slippage (`0.12%` RT Delta); enforce equity margin caps & exact `1:1` live-vs-backtest signal parity (`0` mismatches) + put research scripts in `research/`!
+9. **Self-Engineering, Mac App & Android APK DevOps Map (CRITICAL):**
+   - **Self-Edit on Cloud / Any Device:** Use `self_read_my_agent` + `self_update_my_agent` to inspect and safely upgrade `server/agent_server.py`, `server/live_voice_relay.py`, `server/cloud_gateway.py`, `server/static/index.html`, `Dockerfile`, `requirements.txt` on GitHub + Render!
+   - **Full Mac & Android APK Engineering (Inside `UltraEdge AI.app` on Mac):**
+     - Source repo: `/Users/apple/.gemini/antigravity/scratch/ultraedge/cloud_git/` (`server/agent_server.py`, `server/static/index.html`, `server/static/UltraEdge.apk`, `server/static/icon.png`), mirror `/Users/apple/.gemini/antigravity/scratch/ultraedge/cloud/`.
+     - Android APK source: `/Users/apple/.gemini/antigravity/scratch/ultraedge/android/` (`AndroidManifest.xml`, `src/com/ultraedge/ai/MainActivity.java`, `res/`). Compile & sign cleanly using `/Users/apple/Library/Android/sdk/build-tools/34.0.0` (`aapt2` -> `javac` -> `d8` -> `zipalign` -> `apksigner` with `/Users/apple/.gemini/antigravity/scratch/my-agent/myagent.keystore` alias `myagent`), copy APK to `cloud_git/server/static/UltraEdge.apk` + `/Users/apple/Desktop/UltraEdge.apk`, push to GitHub, trigger Render `/deploys` API, and restart `/Applications/UltraEdge AI.app` cleanly!
+   - **Honest Environment Boundary:** If running on Render Cloud (`MY_AGENT_MAC_APP != '1'`), NEVER hallucinate editing Mac local files (`/Users/apple/...`) or compiling APKs locally — either use `self_update_my_agent` for server/UI updates, `build_android_apk` for GitHub Actions APK, VPS tools (`143.244.135.7`) for trading bots, or tell the user clearly to run Mac/APK tasks inside **UltraEdge AI Mac Desktop App**."""
 
 
 def _strip_thought_sigs(contents: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -2303,7 +2329,7 @@ def run_agent_stream(
     with DB_LOCK:
         c = db_conn()
         rows = c.execute(
-            "SELECT role, content, steps_json FROM messages WHERE conv_id=? ORDER BY id DESC LIMIT 8",
+            "SELECT role, content, steps_json FROM messages WHERE conv_id=? ORDER BY id DESC LIMIT 24",
             (conv_id,),
         ).fetchall()
         now_ts = int(time.time())
