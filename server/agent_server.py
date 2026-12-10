@@ -44,7 +44,7 @@ from typing import Any
 IST = timezone(timedelta(hours=5, minutes=30))
 APP_DIR = Path(__file__).resolve().parent
 STATIC_DIR = APP_DIR / "static"
-UI_VERSION = "9.8.0"
+UI_VERSION = "9.9.0"
 
 _MAC_ENV_PATH = Path.home() / ".ultraedge_mac.env"
 if _MAC_ENV_PATH.is_file():
@@ -203,41 +203,55 @@ def store_tts_mp3(mp3: bytes) -> str:
 
 
 def synthesize_neural_mp3(text: str, lang: str = "hi-IN", profile: int = 0) -> bytes:
-    """Synthesize warm ChatGPT-style female neural voice MP3 via edge-tts (~1.2s)."""
-    if not edge_tts:
-        raise RuntimeError("edge_tts not installed")
+    """Synthesize warm female voice MP3 via edge-tts, with macOS `say` AAC fallback if edge_tts missing."""
     clean = re.sub(r"[#*_`~|>\[\]]+", " ", text or "")
     clean = re.sub(r"\s+", " ", clean).strip()[:850]
     if not clean:
         return b""
 
-    if lang == "as-IN":
-        voice = "bn-IN-TanishaaNeural"  # Warm female neural voice for Eastern Nagari (Assamese) script
-    elif lang == "en-IN":
-        voice = "en-IN-NeerjaNeural"
-    else:
-        voice = "hi-IN-SwaraNeural"
+    if edge_tts:
+        if lang == "as-IN":
+            voice = "bn-IN-TanishaaNeural"
+        elif lang == "en-IN":
+            voice = "en-IN-NeerjaNeural"
+        else:
+            voice = "hi-IN-SwaraNeural"
+        if profile == 1:
+            rate, pitch = "-4%", "+4Hz"
+        elif profile == 2:
+            rate, pitch = "+9%", "+2Hz"
+        else:
+            rate, pitch = "+3%", "+1Hz"
 
-    if profile == 1:  # Soft Female
-        rate, pitch = "-4%", "+4Hz"
-    elif profile == 2:  # Crisp Female
-        rate, pitch = "+9%", "+2Hz"
-    else:  # Warm ChatGPT Female
-        rate, pitch = "+3%", "+1Hz"
+        async def _gen() -> bytes:
+            comm = edge_tts.Communicate(clean, voice, rate=rate, pitch=pitch)
+            buf = bytearray()
+            async for ch in comm.stream():
+                if ch.get("type") == "audio":
+                    buf.extend(ch["data"])
+            return bytes(buf)
 
-    async def _gen() -> bytes:
-        comm = edge_tts.Communicate(clean, voice, rate=rate, pitch=pitch)
-        buf = bytearray()
-        async for ch in comm.stream():
-            if ch.get("type") == "audio":
-                buf.extend(ch["data"])
-        return bytes(buf)
+        loop = asyncio.new_event_loop()
+        try:
+            mp3 = loop.run_until_complete(_gen())
+            if mp3:
+                return mp3
+        finally:
+            loop.close()
 
-    loop = asyncio.new_event_loop()
-    try:
-        return loop.run_until_complete(_gen())
-    finally:
-        loop.close()
+    if sys.platform == "darwin":
+        mac_voice = "Rishi" if lang == "en-IN" else "Lekha"
+        tmp_aiff = Path(f"/tmp/ue_tts_{uuid.uuid4().hex[:8]}.m4a")
+        try:
+            subprocess.run(["say", "-v", mac_voice, "-o", str(tmp_aiff), "--data-format=aac", clean], capture_output=True, timeout=15)
+            if tmp_aiff.is_file():
+                return tmp_aiff.read_bytes()
+        finally:
+            try:
+                tmp_aiff.unlink()
+            except Exception:
+                pass
+    raise RuntimeError("TTS engine unavailable")
 
 
 try:
@@ -602,6 +616,32 @@ def tool_delete_file(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, An
             p.unlink()
             return {"ok": True, "deleted": rel}
         return {"error": f"File not found: {rel}"}
+    except Exception as exc:
+        return {"error": str(exc)}
+
+
+def tool_find_files(args: dict[str, Any], _ctx: dict[str, Any]) -> dict[str, Any]:
+    """Recursively find files by substring/glob across VPS (/root/...), workspace, or Mac folders."""
+    pattern = str(args.get("pattern") or args.get("query") or "*").strip()
+    sub = str(args.get("path") or "").strip()
+    if _is_vps_path(sub):
+        cmd = f"find {shlex.quote(sub)} -maxdepth 4 -iname {shlex.quote('*' + pattern.replace('*','') + '*')} 2>/dev/null | head -n 60"
+        res = _vps_bridge_call("POST", "/bridge/exec", {"command": cmd, "timeout": 12})
+        if res is not None:
+            files = [ln.strip() for ln in (res.get("stdout") or "").splitlines() if ln.strip()]
+            return {"path": sub, "pattern": pattern, "files": files}
+    try:
+        base = resolve_path(sub, allow_extra=True)
+        q = pattern.replace("*", "").lower()
+        found = []
+        for p in base.rglob("*"):
+            if p.name == ".env" or "/.git/" in str(p):
+                continue
+            if not q or q in p.name.lower() or q in str(p).lower():
+                found.append(str(p))
+                if len(found) >= 60:
+                    break
+        return {"path": str(base), "pattern": pattern, "files": found}
     except Exception as exc:
         return {"error": str(exc)}
 
@@ -1561,7 +1601,7 @@ def _run_single_subagent(role: str, prompt: str, model: str, parent_emit: Any, e
     used_model = model
     try:
         empty_sub_nudges = 0
-        for i in range(16):
+        for i in range(24):
             if parent_emit and emit_lock:
                 with emit_lock:
                     parent_emit("status", {"message": f"Team [{role}] step {i + 1}..."})
@@ -1578,7 +1618,7 @@ def _run_single_subagent(role: str, prompt: str, model: str, parent_emit: Any, e
             txt_chunks = [p["text"] for p in parts if "text" in p and not p.get("thought")]
             if not fn_calls:
                 cand_txt = "".join(txt_chunks).strip()
-                if not cand_txt and empty_sub_nudges < 1 and i < 14:
+                if not cand_txt and empty_sub_nudges < 1 and i < 22:
                     empty_sub_nudges += 1
                     sub_contents.append({"role": "user", "parts": [{"text": "Your last step had empty output. Call the needed tool or return a concise verified summary."}]})
                     continue
@@ -1609,7 +1649,7 @@ def _run_single_subagent(role: str, prompt: str, model: str, parent_emit: Any, e
                     "role": "user",
                     "parts": [{"inlineData": {"mimeType": vmime, "data": vb64}}, {"text": "Captured screen for visual inspection."}],
                 })
-            sub_contents = _compact_contents(sub_contents, max_chars=50000)
+            sub_contents = _compact_contents(sub_contents, max_chars=120000)
         else:
             last_text = "".join(txt_chunks).strip() if 'txt_chunks' in locals() else ""
             last_tool = json.dumps(fn_resps)[:1800] if 'fn_resps' in locals() else ""
@@ -1651,6 +1691,7 @@ def tool_spawn_subagents(args: dict[str, Any], ctx: dict[str, Any]) -> dict[str,
 
 TOOL_REGISTRY = {
     "list_files": tool_list_files,
+    "find_files": tool_find_files,
     "read_file": tool_read_file,
     "write_file": tool_write_file,
     "edit_file": tool_edit_file,
@@ -1683,6 +1724,7 @@ TOOL_REGISTRY = {
 
 TOOL_DECLARATIONS = [
     {"name": "list_files", "description": "List files/folders in workspace, VPS (/root/...), or entire Mac (/Users/apple/..., /Applications) in Mac App mode.", "parameters": {"type": "OBJECT", "properties": {"path": {"type": "STRING"}}}},
+    {"name": "find_files", "description": "Recursively search for files matching name/pattern across VPS (/root/...), workspace, or Mac folders.", "parameters": {"type": "OBJECT", "properties": {"pattern": {"type": "STRING"}, "path": {"type": "STRING"}}, "required": ["pattern"]}},
     {"name": "read_file", "description": "Read any VPS, workspace, or Mac file (/Users/apple/..., ~/..., /root/...) with line numbers.", "parameters": {"type": "OBJECT", "properties": {"path": {"type": "STRING"}, "start_line": {"type": "INTEGER"}, "end_line": {"type": "INTEGER"}}, "required": ["path"]}},
     {"name": "write_file", "description": "Create or overwrite a file on VPS, workspace, or Mac (returns unified diff).", "parameters": {"type": "OBJECT", "properties": {"path": {"type": "STRING"}, "content": {"type": "STRING"}}, "required": ["path", "content"]}},
     {"name": "edit_file", "description": "Exact find & replace edit on a VPS, workspace, or Mac file (returns unified diff).", "parameters": {"type": "OBJECT", "properties": {"path": {"type": "STRING"}, "target": {"type": "STRING"}, "replacement": {"type": "STRING"}}, "required": ["path", "target", "replacement"]}},
@@ -2495,6 +2537,9 @@ def run_agent_stream(
 # ---------------------------------------------------------------------------
 # HTTP Server
 # ---------------------------------------------------------------------------
+_LIVE_VOICE_STARTED = False
+
+
 class AgentHTTPHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -2557,7 +2602,7 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/health":
-            return self._send_json(200, {"ok": True, "app": "UltraEdge AI", "version": "9.2", "ui_version": UI_VERSION, "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1", "models": AVAILABLE_MODELS, "default_model": DEFAULT_MODEL})
+            return self._send_json(200, {"ok": True, "app": "UltraEdge AI", "version": "9.9", "ui_version": UI_VERSION, "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1", "live_voice_ws": _LIVE_VOICE_STARTED, "models": AVAILABLE_MODELS, "default_model": DEFAULT_MODEL})
 
         if path == "/api/ui-version":
             return self._send_json(200, {"ok": True, "ui_version": UI_VERSION})
@@ -2673,9 +2718,10 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
             return self._send_json(200, {
                 "ok": True,
                 "app": "UltraEdge AI",
-                "version": "9.2",
+                "version": "9.9",
                 "ui_version": UI_VERSION,
                 "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1",
+                "live_voice_ws": _LIVE_VOICE_STARTED,
                 "live_ws_port": int(os.environ.get("MY_AGENT_LIVE_PORT", "8089")),
                 "models": AVAILABLE_MODELS,
                 "default_model": DEFAULT_MODEL,
@@ -2912,12 +2958,13 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
+    global _LIVE_VOICE_STARTED
     init_db()
     host = os.environ.get("MY_AGENT_HOST", "0.0.0.0")
     port = int(os.environ.get("MY_AGENT_PORT", "8088"))
     live_port = int(os.environ.get("MY_AGENT_LIVE_PORT", "8089"))
     if start_live_voice_server:
-        start_live_voice_server(
+        th = start_live_voice_server(
             host=host,
             port=live_port,
             gemini_key=GEMINI_KEY,
@@ -2928,6 +2975,7 @@ def main() -> None:
             db_lock=DB_LOCK,
             system_base=SYSTEM_INSTRUCTION_BASE,
         )
+        _LIVE_VOICE_STARTED = th is not None
     server = ThreadingHTTPServer((host, port), AgentHTTPHandler)
     print(f"My Agent v4.0 (Antigravity + Realtime Gemini Live Voice) running on http://{host}:{port} & ws://{host}:{live_port}/ws/live", flush=True)
     server.serve_forever()

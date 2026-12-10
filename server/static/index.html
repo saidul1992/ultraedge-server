@@ -764,10 +764,10 @@
               <button class="c-ico-btn" id="attachBtn" title="Attach File, Image or Camera">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
               </button>
-              <div class="pop-menu" id="attachMenu" style="min-width:190px;">
-                <button class="pop-opt" id="optCodeFile"><span>📄 Attach Code / CSV / TXT</span></button>
+              <div class="pop-menu" id="attachMenu" style="min-width:205px;">
+                <button class="pop-opt" id="optCamera"><span>📷 Take Photo (Camera)</span></button>
                 <button class="pop-opt" id="optGallery"><span>🖼️ Upload Image</span></button>
-                <button class="pop-opt" id="optCamera"><span>📷 Camera</span></button>
+                <button class="pop-opt" id="optCodeFile"><span>📄 Attach Code / CSV / TXT</span></button>
               </div>
               <input id="codeFileInput" type="file" accept=".py,.js,.ts,.swift,.json,.csv,.txt,.md,.html,.sh,.log" style="display:none">
               <input id="imgInput" type="file" accept="image/*" style="display:none">
@@ -951,12 +951,12 @@
 </div>
 
 <script>
-const UI_VERSION = "9.8.0";
+const UI_VERSION = "9.9.0";
 const API = window.location.origin;
 let TOKEN = localStorage.getItem("my_agent_token") || "";
 let CONV_ID = localStorage.getItem("my_agent_conv") || "";
 let MODE = localStorage.getItem("my_agent_mode") || "fast";
-let CONVS = [], BUSY = false, ABORT_CTRL = null;
+let CONVS = [], BUSY = false, ABORT_CTRL = null, HAS_LIVE_WS = false;
 let ATTACH_B64 = null, ATTACH_MIME = null, ATTACH_TEXT_PREFIX = "";
 let CUR_DIR = "", EDIT_PATH = "", ALL_MODELS = [];
 let NAV_HIST = [], NAV_IDX = -1, PICKER_IDX = 0, ACTIVE_PICKER = null, VPS_QUICK_FILES = [];
@@ -1219,6 +1219,7 @@ function niceToolLabel(name, args) {
   }
   if (n.includes("read_file")) return base ? `Analyzed ${base}` : "Analyzed file";
   if (n.includes("write_file") || n.includes("edit_file") || n.includes("patch")) return base ? `Edited ${base}` : "Edited file";
+  if (n.includes("find_files")) return a.pattern ? `Found files matching "${a.pattern}"` : "Searched files";
   if (n.includes("list_files")) return path ? `Listed ${String(path).split("/").pop() || path}` : "Listed files";
   if (n === "grep_search") return a.pattern ? `Searched "${a.pattern}"` : "Searched workspace";
   if (n === "delta_live_overview") return "Checked VPS 8-service overview";
@@ -1235,11 +1236,22 @@ function makeThought(text, sec) {
 
 function makeStep(st) {
   const name = st.tool || "", args = st.args || {}, res = st.result || {}, status = st.status || "done";
-  if (name === "update_plan" && Array.isArray(args.tasks)) {
-    const b = document.createElement("div"); b.className = "plan-box";
-    b.innerHTML = `<div class="plan-title">${esc(args.title || "Task Progress")}</div>` +
-      args.tasks.map(t => `<div class="plan-item ${t.done ? "done" : ""}"><span>${t.done ? "✓" : "○"}</span><span>${esc(t.label)}</span></div>`).join("");
-    return b;
+  if (name === "update_plan") {
+    const items = Array.isArray(args.steps) ? args.steps : (Array.isArray(args.tasks) ? args.tasks : null);
+    if (items && items.length) {
+      const b = document.createElement("div"); b.className = "plan-box";
+      const titleHtml = `<div class="plan-title">${esc(args.title || "Task Progress")}</div>` +
+        (args.explanation ? `<div style="font-size:11.5px;color:var(--dim);margin:-2px 0 8px;">${esc(args.explanation)}</div>` : "");
+      b.innerHTML = titleHtml + items.map(t => {
+        const s = String(t.status || "").toLowerCase();
+        const isDone = !!t.done || s === "completed" || s === "done";
+        const isActive = s === "in_progress";
+        const ico = isDone ? "✓" : (isActive ? "⏳" : "○");
+        const txt = t.text || t.label || t.step || "";
+        return `<div class="plan-item ${isDone ? "done" : ""}" style="${isActive ? "color:var(--accent);" : ""}"><span>${ico}</span><span>${esc(txt)}</span></div>`;
+      }).join("");
+      return b;
+    }
   }
   if (name === "write_artifact" && (res.id || res.title)) {
     const c = document.createElement("div"); c.className = "art-card";
@@ -1794,6 +1806,7 @@ async function boot() {
   const r = await fetch(API + "/api/me", { headers: hdrs() });
   if (!r.ok) { TOKEN = ""; localStorage.removeItem("my_agent_token"); showLock(); return; }
   const d = await r.json();
+  HAS_LIVE_WS = !!d.live_voice_ws;
   if (d.mac_app) { document.documentElement.classList.add("mac-app"); document.body.classList.add("mac-app"); }
   ALL_MODELS = d.models || [];
   const sel = $("modelSelect"); sel.innerHTML = "";
@@ -1992,8 +2005,28 @@ $("attachBtn").onclick = (e) => {
   $("attachMenu").classList.toggle("show");
 };
 $("optCodeFile").onclick = () => { $("attachMenu").classList.remove("show"); $("codeFileInput").click(); };
-$("optCamera").onclick = () => { $("attachMenu").classList.remove("show"); $("camInput").click(); };
+$("optCamera").onclick = () => {
+  $("attachMenu").classList.remove("show");
+  if (window.AndroidVoice && typeof window.AndroidVoice.openCamera === "function") {
+    try { window.AndroidVoice.openCamera(); return; } catch (_) {}
+  }
+  $("camInput").click();
+};
 $("optGallery").onclick = () => { $("attachMenu").classList.remove("show"); $("imgInput").click(); };
+window.onAndroidCameraResult = (b64, mime) => {
+  if (!b64) return;
+  const m = mime || "image/jpeg";
+  ATTACH_B64 = b64; ATTACH_MIME = m;
+  $("imgThumb").src = `data:${m};base64,${b64}`;
+  $("imgThumb").style.display = "block";
+  $("attachLbl").textContent = "Camera photo attached";
+  $("imgBar").style.display = "flex";
+  resetSendBtn();
+  $("msgInput").focus();
+};
+window.onAndroidCameraError = (msg) => {
+  if (msg) alert(msg);
+};
 document.addEventListener("click", (e) => {
   if (!e.target.closest(".pill-wrap")) {
     $("attachMenu").classList.remove("show");
@@ -2080,11 +2113,21 @@ $("micBtn").onclick = () => {
   REC.start();
 };
 
-// REALTIME VOICE OVERLAY (100% Preserved)
+// REALTIME VOICE OVERLAY + CONVERSATIONAL NEURAL FALLBACK
 let VOICE_ACTIVE = false, VOICE_MUTED = false, VOICE_STATE = "idle", VOICE_DICTATE_ONLY = false, VOICE_REALTIME_MODE = false;
 let LIVE_WS_PORT = 8089, VOICE_ABORT = null, WEB_REC = null, PLAY_CTX = null, PLAY_SRC = null, BARGE_STREAM = null, BARGE_CTX = null, BARGE_RAF = null;
+let LIVE_WS_READY = false, LIVE_WS_FAILS = 0, LAST_SPOKEN_TEXT = "", LAST_SPOKEN_LANG = "hi-IN";
 
 function hasNativeRealtimeEngine() { return !!(window.AndroidVoice && typeof window.AndroidVoice.startLiveCall === "function"); }
+function switchToNeuralVoiceFallback() {
+  VOICE_REALTIME_MODE = false;
+  LIVE_WS_READY = false;
+  try { if (window.AndroidVoice && window.AndroidVoice.stopLiveCall) window.AndroidVoice.stopLiveCall(); } catch (_) {}
+  if (!VOICE_ACTIVE) return;
+  $("voiceBadgeTxt").textContent = "Neural Voice · Live";
+  $("voiceCaption").textContent = voiceReadyCaption($("voiceLangSel").value || "hi-IN");
+  setTimeout(voiceStartListening, 180);
+}
 function buildLiveWsUrl() {
   const isHttps = window.location.protocol === "https:";
   const lang = encodeURIComponent($("voiceLangSel").value || "hi-IN");
@@ -2103,6 +2146,7 @@ function voiceReadyCaption(vl) {
 async function startRealtimeCall() {
   if (!CONV_ID) await createNewChat();
   VOICE_REALTIME_MODE = true;
+  LIVE_WS_READY = false;
   $("voiceUpdateHint").style.display = "none";
   $("voiceBadgeTxt").textContent = "Realtime Voice · Live";
   $("voiceUserHeard").textContent = "";
@@ -2116,6 +2160,7 @@ window.onLiveWsEvent = (rawJson) => {
   const t = d.type;
   if (t === "ws_open") setVoiceUI("thinking", "Waking up voice...");
   else if (t === "ready") {
+    LIVE_WS_READY = true; LIVE_WS_FAILS = 0;
     $("voiceBadgeTxt").textContent = `Live · ${d.voice || "Aoede"}`;
     $("voiceCaption").textContent = voiceReadyCaption($("voiceLangSel").value || "hi-IN");
     setVoiceUI("listening", VOICE_MUTED ? "Mic Muted" : "Listening...");
@@ -2128,10 +2173,14 @@ window.onLiveWsEvent = (rawJson) => {
   } else if (t === "tool") setVoiceUI("thinking", niceToolLabel(d.name).replace(/`/g,"") + "...");
   else if (t === "interrupted") { setVoiceUI("listening", "Interrupted — Listening"); $("voiceUserHeard").textContent = ""; }
   else if (t === "turn_done") setVoiceUI("listening", VOICE_MUTED ? "Mic Muted" : "Listening...");
-  else if (t === "error") { setVoiceUI("thinking", "Reconnecting..."); $("voiceCaption").textContent = d.message || "Tap orb to reconnect"; }
-  else if (t === "closed" && VOICE_ACTIVE && VOICE_REALTIME_MODE) {
+  else if (t === "error" || (t === "closed" && VOICE_ACTIVE && VOICE_REALTIME_MODE)) {
+    LIVE_WS_FAILS++;
+    if (!LIVE_WS_READY || LIVE_WS_FAILS >= 2) {
+      switchToNeuralVoiceFallback();
+      return;
+    }
     setVoiceUI("thinking", "Reconnecting...");
-    setTimeout(() => { if (VOICE_ACTIVE && VOICE_REALTIME_MODE) startRealtimeCall(); }, 1200);
+    if (t === "closed") setTimeout(() => { if (VOICE_ACTIVE && VOICE_REALTIME_MODE) startRealtimeCall(); }, 1000);
   }
 };
 window.onLiveRms = (norm, src) => {
@@ -2201,22 +2250,45 @@ function voiceStartListening() {
   WEB_REC.onerror = () => { WEB_REC = null; if (VOICE_ACTIVE && !VOICE_MUTED && VOICE_STATE === "listening") setTimeout(voiceStartListening, 1000); };
   try { WEB_REC.start(); } catch (_) {}
 }
+function speakWebFallback(spoken, lang) {
+  if (window.speechSynthesis && typeof SpeechSynthesisUtterance !== "undefined") {
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(spoken);
+      u.lang = lang || "hi-IN";
+      u.rate = 1.03;
+      const vs = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+      const match = vs.find(v => (v.lang || "").toLowerCase().startsWith((lang || "hi").split("-")[0].toLowerCase()));
+      if (match) u.voice = match;
+      u.onend = () => { if (VOICE_ACTIVE && !VOICE_REALTIME_MODE && !VOICE_MUTED) setTimeout(voiceStartListening, 320); };
+      u.onerror = () => { if (VOICE_ACTIVE && !VOICE_REALTIME_MODE && !VOICE_MUTED) setTimeout(voiceStartListening, 450); };
+      window.speechSynthesis.speak(u);
+      return true;
+    } catch (_) {}
+  }
+  return false;
+}
 async function voiceSpeakText(text) {
   if (!VOICE_ACTIVE || VOICE_REALTIME_MODE) return;
   const spoken = cleanForSpeech(text); if (!spoken) { voiceStartListening(); return; }
-  const lang = $("voiceLangSel").value || "hi-IN"; setVoiceUI("speaking", "Speaking...");
+  const lang = $("voiceLangSel").value || "hi-IN";
+  LAST_SPOKEN_TEXT = spoken; LAST_SPOKEN_LANG = lang;
+  setVoiceUI("speaking", "Speaking...");
   try {
     const r = await fetch(API + "/api/tts", { method: "POST", headers: hdrs({ "Content-Type": "application/json" }), body: JSON.stringify({ text: spoken, lang, profile: 0 }) });
     if (!VOICE_ACTIVE) return;
     if (r.ok) {
       const d = await r.json(); const mp3FullUrl = API + d.url;
       if (window.AndroidVoice && window.AndroidVoice.playMp3Url) { window.AndroidVoice.playMp3Url(mp3FullUrl); return; }
-      const pl = $("voicePlayer"); pl.src = mp3FullUrl; pl.volume = 1.0;
+      const pl = $("voicePlayer");
+      pl.src = mp3FullUrl; pl.volume = 1.0;
       pl.onended = () => { if (VOICE_ACTIVE && !VOICE_MUTED) setTimeout(voiceStartListening, 320); };
+      pl.onerror = () => { if (!speakWebFallback(spoken, lang) && VOICE_ACTIVE && !VOICE_MUTED) setTimeout(voiceStartListening, 600); };
       await pl.play(); return;
     }
   } catch (_) {}
   if (window.AndroidVoice && window.AndroidVoice.speak) { window.AndroidVoice.speak(spoken, lang); return; }
+  if (speakWebFallback(spoken, lang)) return;
   if (VOICE_ACTIVE && !VOICE_MUTED) setTimeout(voiceStartListening, 900);
 }
 async function handleVoiceUtterance(spoken) {
@@ -2261,6 +2333,14 @@ window.onAndroidVoiceResult = (txt) => {
 window.onAndroidVoiceError = () => { $("micBtn").classList.remove("rec"); VOICE_DICTATE_ONLY = false; if (VOICE_ACTIVE && !VOICE_REALTIME_MODE && !VOICE_MUTED && VOICE_STATE === "listening") setTimeout(voiceStartListening, 800); };
 window.onAndroidVoiceRms = (db) => { if (VOICE_ACTIVE && !VOICE_REALTIME_MODE && VOICE_STATE === "listening") $("voiceRing").style.transform = `scale(${(1.0 + Math.max(0, Math.min(0.28, (db - 1) * 0.03))).toFixed(2)})`; };
 window.onAndroidSpeakDone = () => { if (VOICE_ACTIVE && !VOICE_REALTIME_MODE && !VOICE_MUTED) setTimeout(voiceStartListening, 350); };
+window.onAndroidPlayError = () => {
+  if (!VOICE_ACTIVE || VOICE_REALTIME_MODE) return;
+  if (window.AndroidVoice && window.AndroidVoice.speak && LAST_SPOKEN_TEXT) {
+    window.AndroidVoice.speak(LAST_SPOKEN_TEXT, LAST_SPOKEN_LANG);
+  } else if (!VOICE_MUTED) {
+    setTimeout(voiceStartListening, 450);
+  }
+};
 window.onAndroidBargeIn = () => { if (!VOICE_ACTIVE || VOICE_REALTIME_MODE) return; if (VOICE_ABORT) { try { VOICE_ABORT.abort(); } catch(_){} VOICE_ABORT = null; } setVoiceUI("listening", "Listening..."); $("voiceUserHeard").textContent = ""; };
 
 $("voiceProfileSel").onchange = () => { localStorage.setItem("my_agent_vname", $("voiceProfileSel").value); if (VOICE_ACTIVE && VOICE_REALTIME_MODE) startRealtimeCall(); };
@@ -2270,14 +2350,14 @@ $("voiceLangSel").onchange = () => {
   else if (VOICE_ACTIVE && VOICE_STATE === "listening") { voiceStopAllAudio(); voiceStartListening(); }
 };
 $("voiceCallBtn").onclick = async () => {
-  VOICE_ACTIVE = true; VOICE_MUTED = false; ensureAudioUnlocked();
+  VOICE_ACTIVE = true; VOICE_MUTED = false; LIVE_WS_FAILS = 0; LIVE_WS_READY = false; ensureAudioUnlocked();
   const savedLang = localStorage.getItem("my_agent_vlang") || "hi-IN", savedVoice = localStorage.getItem("my_agent_vname") || "Aoede";
   $("voiceLangSel").value = ["hi-IN", "as-IN", "en-IN"].includes(savedLang) ? savedLang : "hi-IN";
   $("voiceProfileSel").value = ["Aoede", "Kore", "Leda", "Zephyr"].includes(savedVoice) ? savedVoice : "Aoede";
   $("voiceMuteBtn").classList.remove("muted"); $("voiceMuteBtn").textContent = "🎙️";
   $("voiceUserHeard").textContent = ""; $("voiceOverlay").style.display = "flex";
-  if (hasNativeRealtimeEngine()) await startRealtimeCall();
-  else { VOICE_REALTIME_MODE = false; $("voiceBadgeTxt").textContent = "Voice Assistant"; $("voiceCaption").textContent = voiceReadyCaption($("voiceLangSel").value); voiceStartListening(); }
+  if (hasNativeRealtimeEngine() && HAS_LIVE_WS) await startRealtimeCall();
+  else { VOICE_REALTIME_MODE = false; $("voiceBadgeTxt").textContent = "Neural Voice · Live"; $("voiceCaption").textContent = voiceReadyCaption($("voiceLangSel").value); voiceStartListening(); }
 };
 $("voiceTestBtn").onclick = () => {
   const vl = $("voiceLangSel").value || "hi-IN";
