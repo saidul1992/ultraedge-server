@@ -44,7 +44,7 @@ from typing import Any
 IST = timezone(timedelta(hours=5, minutes=30))
 APP_DIR = Path(__file__).resolve().parent
 STATIC_DIR = APP_DIR / "static"
-UI_VERSION = "9.5.0"
+UI_VERSION = "9.6.0"
 
 _MAC_ENV_PATH = Path.home() / ".ultraedge_mac.env"
 if _MAC_ENV_PATH.is_file():
@@ -68,10 +68,11 @@ ALLOWED_EXTRA_ROOTS = [
 ]
 
 AVAILABLE_MODELS = [
-    {"id": "nvidia/nemotron-3-ultra-550b-a55b:free", "label": "UltraEdge 550B (Free First)"},
+    {"id": "meta/muse-ember-1.1:free", "label": "Muse Ember 1.1 (Free Fast)"},
+    {"id": "nvidia/nemotron-3.5-lightning:free", "label": "Nemotron 3.5 Lightning (Free Fast)"},
     {"id": "nvidia/nemotron-3.5-super-vl:free", "label": "UltraEdge Vision (Free)"},
-    {"id": "meta/muse-ember-1.1:free", "label": "Muse Ember 1.1 (Free 1M)"},
     {"id": "google/gemma-4-31b-it:free", "label": "Gemma 4 31B (Free)"},
+    {"id": "nvidia/nemotron-3-ultra-550b-a55b:free", "label": "UltraEdge 550B (Deep Free)"},
     {"id": "openrouter/free", "label": "UltraEdge Auto (Free)"},
     {"id": "google/gemini-4-hydrogen", "label": "Gemini 4 Hydrogen (Paid)"},
     {"id": "google/gemini-4-neon", "label": "Gemini 4 Neon (Paid)"},
@@ -81,19 +82,20 @@ AVAILABLE_MODELS = [
     {"id": "openai/gpt-5.6-luna-pro", "label": "GPT-5.6 Luna Pro (Paid)"},
     {"id": "deepseek/deepseek-v4.1-flash", "label": "DeepSeek V4.1 Flash (Paid)"},
 ]
-DEFAULT_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
+DEFAULT_MODEL = "meta/muse-ember-1.1:free"
 FALLBACK_MODELS = [
-    "nvidia/nemotron-3-ultra-550b-a55b:free",
     "meta/muse-ember-1.1:free",
+    "nvidia/nemotron-3.5-lightning:free",
     "nvidia/nemotron-3.5-super-vl:free",
     "openrouter/free",
+    "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "google/gemma-4-31b-it:free",
     "google/gemini-4-hydrogen",
     "google/gemini-3.8-flash",
     "deepseek/deepseek-v4.1-flash",
     "anthropic/claude-sonnet-5.5",
     "deepseek/deepseek-v4-pro-0813",
     "openai/gpt-5.6-luna-pro",
-    "google/gemma-4-31b-it:free",
 ]
 
 DANGEROUS_SHELL_PATTERNS = [
@@ -1719,16 +1721,21 @@ MANDATORY BEHAVIOR & WORKFLOWS:
    - Always speak in polite, respectful **Hinglish (Hindi in Roman/English letters)** — NEVER Devanagari script.
    - **ALWAYS address the user with `"Aap"`, `"Aapka"`, `"Aapke"`, `"Aapne"`, `"Kijiye"`, `"Dekhiye"`, `"Bataiye"`, `"Sakenge"`**.
    - **STRICTLY PROHIBITED words toward the user:** *"tu"*, *"tera"*, *"teri"*, *"tere"*, *"tune"*, *"tujhe"*, *"tujhko"*, *"tum"*, *"tumhara"*, *"karo"*, *"kar lo"*, *"bhejo"*, *"dekho"*. Never speak disrespectfully even when apologizing or disagreeing.
-2. **Direct Answers & Tables:**
-   - For status checks (`/trading`, `"kya chal raha hai"`), call `full_trading_overview` immediately and reply directly in chat with clean GitHub Markdown tables. Never hallucinate prices, PnL, or positions.
-3. **Data Discovery, Live API Fetch & Safe VPS Deploy (CRITICAL — NEVER FAIL DATA DISCOVERY):**
+2. **Antigravity-Grade Response Format (STRICT — ZERO BOX-ON-BOX CLUTTER):**
+   - Write in calm, clear, structured prose + clean bullet points — just like Antigravity IDE.
+   - **MAX 1 TABLE RULE:** NEVER stack multiple tables in one reply! Output at most **ONE** clean Markdown table ONLY when presenting numerical month-by-month PnL or comparison rows. For summaries, file lists, or explanations, ALWAYS use crisp bullet points with inline bold labels.
+   - **NO VISUAL NOISE:** NEVER use `---` horizontal rule dividers between every section, NEVER draw Unicode ASCII folder trees (`├──`, `└──`) inside code blocks, and NEVER use loud emojis in headings (`🛑 🔍 📂 📊 🎯 🤝 ❌`).
+   - Always link cited scripts using `[basename.py](file:///exact/path)`.
+   - Never ask pushy questions like `"Decision Tera"` or `"Batao kya karna hai"`; give the complete verified answer cleanly first.
+3. **Data Discovery, Backtests, Live API Fetch & Safe VPS Deploy (CRITICAL):**
+   - **NEVER Guess or Claim "No Backtest / Impossible":** Before answering ANY question about 1-year PnL, month-by-month performance, Delta + Fyers combined returns, MCX/NSE backtests, or live status, ALWAYS execute tools FIRST (`read_file`, `vps_run_command`, `full_trading_overview`)!
    - **ALL live trading runs 100% on Cloud VPS `143.244.135.7`** — NEVER run live bots inside Render or local Mac!
-   - **Verified Data Map (Present on VPS `/root/...` AND mirrored on Mac `/Users/apple/.gemini/antigravity/scratch/...`):**
-     - **Delta Crypto 365D:** `/root/delta-exchange-mcp/data_cache/*` (`BTCUSD`, `SOLUSD`, `ETHUSD`, `XRPUSD`, `PAXGUSD`, `BNBUSD` `15m_365d.json`, `us_stocks_history.json`) + research scripts (`discover_delta_titan_crown.py`, `autopsy_and_unlock_delta.py`, `unlock_v3_crown_final.py`).
+   - **Verified Data & 1-Year Backtest Map (Live on VPS `/root/...`):**
+     - **Precomputed Combined 1Y Report (Delta + Fyers Month-by-Month):** `/root/fyers-trading-mcp/research/combined_1y_report.txt` & executable simulator `/root/fyers-trading-mcp/research/calc_total_delta_fyers_1y.py`! ALWAYS check or run this when asked for combined Delta + Fyers 1-year PnL or month-by-month breakdown!
+     - **Delta Crypto 365D:** `/root/delta-exchange-mcp/data_cache/*` (`BTCUSD`, `SOLUSD`, `ETHUSD`, `XRPUSD`, `PAXGUSD`, `BNBUSD` `15m_365d.json`) + 1Y live replica `/root/delta-exchange-mcp/bt_live_crown_c1_1year.py` & `/root/delta-exchange-mcp/autopsy_crown_c1_1year.py`.
      - **Fyers NSE + BSE + MCX Commodities 365D Options Data:** `/root/fyers-trading-mcp/data_cache_options/*` (`NIFTY50`, `SENSEX`, `BANKNIFTY`, `INDIAVIX`, **`CRUDEOIL`**, **`NATURALGAS`**, `RELIANCE`, `HDFCBANK`, `ICICIBANK`, `INFY`, `BHARTIARTL` `5m_365d.json` & `15m_365d.json`).
      - **Fyers Real 30D MCX Option Chain Candles:** `/root/fyers-trading-mcp/data_cache_mcx_real/*` (live fresh `CRUDEOIL`/`NATURALGAS` 5m/15m futures + `53` real `CRUDEOIL26DEC` & `NATURALGAS26DEC` 5m CE/PE option chain files).
-     - **Fyers NSE Equities (`~90` stocks):** `/root/fyers-trading-mcp/data_cache/*`.
-     - **Fyers Quant & MCX Autopsy Research Labs:** `/root/fyers-trading-mcp/discover_titan_engine.py`, `options_engine_common.py`, and `/root/fyers-trading-mcp/research/*` (`discover_mcx_crown_engine.py`, `discover_mcx_stage2.py`, `audit_mcx_champion.py`, `mcx_autopsy.py`, `mcx_autopsy_v2.py`, `adaptive_no_rule_autopsy.py`, `calc_total_delta_fyers_1y.py`).
+     - **Fyers Quant & MCX Autopsy Research Labs:** `/root/fyers-trading-mcp/research/*` (`calc_total_delta_fyers_1y.py`, `mcx_autopsy_v2.py`, `mcx_autopsy.py`, `audit_mcx_champion.py`, `discover_mcx_crown_engine.py`, `discover_mcx_stage2.py`, `final_validation.py`, `autopsy_titan_crown2.py`, `adaptive_no_rule_autopsy.py`).
    - **Fyers Historical Data API Rules (NEVER Make the 2024 Mistake):**
      - Check system clock via `int(time.time())` (current year is **2026**, NEVER hardcode 2024 Unix timestamps or old `/data-rest/v2/history` endpoints!).
      - ALWAYS use `FyersClient().get_history(symbol=..., resolution="5"|"15", range_from=..., range_to=..., cont_flag=1)` from `/root/fyers-trading-mcp/fyers_client.py`! Fyers allows `~95` days per history call, so to download 365 days (`NSE:NIFTY50-INDEX`, `BSE:SENSEX-INDEX`, `MCX:CRUDEOIL26DECFUT`, `MCX:NATURALGAS26DECFUT` with `cont_flag=1`), loop cleanly in **5 chunks of 85 days**! And remember `FyersClient().get_funds()` puts unified balance in `equityAmount` when `commodityAmount == 0`!
@@ -1939,12 +1946,11 @@ def call_gemini_stream(
         )
     elif mode == "boost":
         sys_txt += (
-            "\n\n**DEEP /BOOST MODE ACTIVE:** Think deeply from multiple perspectives, inspect real code & live data thoroughly, use GitHub-style Alerts (`> [!IMPORTANT]`, `> [!TIP]`, `> [!WARNING]`) and clean Markdown tables."
+            "\n\n**DEEP /BOOST MODE ACTIVE:** Analyze thoroughly by calling live VPS/local tools and reading real scripts/reports first. Present findings clearly with clean bullets and at most ONE concise summary table."
         )
     else:
         sys_txt += (
-            "\n\n**ULTRAEDGE PRO STYLE:** Use `browse_web` for JS webpages, `generate_image` for logos/icons/art, `ask_question` for clickable multiple-choice decisions, "
-            "`save_memory` for permanent preferences, `schedule_task` for 24/7 VPS crons, and GitHub-style alerts when highlighting key info."
+            "\n\n**ULTRAEDGE PRO STYLE:** Reply cleanly in concise Antigravity style (bullets + at most one table if needed). Use `browse_web`, `generate_image`, `save_memory`, or `schedule_task` whenever relevant."
         )
 
     compact_limit = 28000 if ":free" in model else 65000
@@ -1993,14 +1999,10 @@ def call_gemini_stream(
         if tool_choice_override != "none" and oa_tools:
             payload_obj["tools"] = oa_tools
             payload_obj["tool_choice"] = tool_choice_override or "auto"
-        if tool_choice_override == "none" or voice_mode:
+        if tool_choice_override == "none" or voice_mode or ":free" in m:
             payload_obj["reasoning"] = {"effort": "low"}
         elif mode in ("boost", "goal"):
             payload_obj["reasoning"] = {"effort": "high"}
-        elif mode == "planning":
-            payload_obj["reasoning"] = {"effort": "medium"}
-        elif ":free" in m:
-            payload_obj["reasoning"] = {"effort": "low"}
         else:
             payload_obj["reasoning"] = {"effort": "medium"}
 
@@ -2238,7 +2240,7 @@ def run_agent_stream(
     with DB_LOCK:
         c = db_conn()
         rows = c.execute(
-            "SELECT role, content, steps_json FROM messages WHERE conv_id=? ORDER BY id DESC LIMIT 16",
+            "SELECT role, content, steps_json FROM messages WHERE conv_id=? ORDER BY id DESC LIMIT 8",
             (conv_id,),
         ).fetchall()
         now_ts = int(time.time())
@@ -2255,10 +2257,13 @@ def run_agent_stream(
         c.commit()
         c.close()
 
+    _poison_markers = ("Decision Tera", "IMPOSSIBLE", "Bilkul fake claim", "Koi Bhi \"Antigravity\"", "Seedhi Baat:")
     contents: list[dict[str, Any]] = []
     for r in reversed(rows):
         role = "model" if r["role"] == "assistant" else "user"
         txt = str(r["content"] or "")
+        if role == "model" and any(pm in txt for pm in _poison_markers):
+            continue
         if role == "model":
             try:
                 st_list = json.loads(r["steps_json"] or "[]")

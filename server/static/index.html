@@ -946,7 +946,7 @@
 </div>
 
 <script>
-const UI_VERSION = "9.5.0";
+const UI_VERSION = "9.6.0";
 const API = window.location.origin;
 let TOKEN = localStorage.getItem("my_agent_token") || "";
 let CONV_ID = localStorage.getItem("my_agent_conv") || "";
@@ -1365,7 +1365,6 @@ function appendSaved(m) {
     el.innerHTML = `<div class="user-row"><div class="user-card">${thumbHtml}${esc(m.content).replace(/\n/g,"<br>")}</div></div>`;
   } else {
     const aw = document.createElement("div"); aw.className = "agent-wrap";
-    if (m.thought) aw.appendChild(makeThought(m.thought, m.thought_sec));
     if (m.steps && m.steps.length) renderStepsContainer(aw, m.steps);
     const mdDiv = document.createElement("div"); mdDiv.innerHTML = renderMd(m.content);
     aw.appendChild(mdDiv);
@@ -1472,9 +1471,8 @@ async function sendMessage(overrideText = null) {
             stEl.style.display = "none";
             outEl.innerHTML = renderMd(d.text);
           } else if (evt === "thought" && d.text) {
-            const box = makeThought(d.text, d.sec);
-            if (thEl) thEl.replaceWith(box); else aw.insertBefore(box, slEl);
-            thEl = box;
+            // Keep single shimmering Antigravity Thinking indicator without noisy Thought sub-rows
+            if (!slEl.children.length) stEl.style.display = "inline-flex";
           } else if (evt === "tool_call") {
             outEl.innerHTML = "";
             stEl.style.display = "none";
@@ -1515,7 +1513,6 @@ async function sendMessage(overrideText = null) {
             if (chgBar) aw.insertBefore(chgBar, outEl);
             BUSY = false; ABORT_CTRL = null;
             resetSendBtn();
-            if (d.thought && !thEl) { thEl = makeThought(d.thought, d.thought_sec); aw.insertBefore(thEl, slEl); }
             outEl.innerHTML = renderMd(d.content || "");
             aw.appendChild(makeMsgFooter(d.content || "", Math.floor(Date.now() / 1000), () => {
               msgEl.remove(); sendMessage(text);
@@ -1796,9 +1793,11 @@ async function boot() {
   ALL_MODELS.forEach(m => { const o = document.createElement("option"); o.value = m.id; o.textContent = m.label; sel.appendChild(o); });
   const validIds = ALL_MODELS.map(m => m.id);
   const verKey = "ue_model_ver";
-  if (localStorage.getItem(verKey) !== "9.4-antigravity") {
+  if (localStorage.getItem(verKey) !== "9.6-antigravity") {
     localStorage.setItem("my_agent_model", d.default_model);
-    localStorage.setItem(verKey, "9.4-antigravity");
+    localStorage.setItem("my_agent_mode", "fast");
+    MODE = "fast";
+    localStorage.setItem(verKey, "9.6-antigravity");
   }
   const savedM = localStorage.getItem("my_agent_model");
   sel.value = validIds.includes(savedM) ? savedM : d.default_model;
