@@ -1415,9 +1415,9 @@ async function boot() {
   (d.models || []).forEach(m => { const o = document.createElement("option"); o.value = m.id; o.textContent = m.label; sel.appendChild(o); });
   const validIds = (d.models || []).map(m => m.id);
   const verKey = "ue_model_ver";
-  if (localStorage.getItem(verKey) !== "9.0") {
+  if (localStorage.getItem(verKey) !== "9.1-free-first") {
     localStorage.setItem("my_agent_model", d.default_model);
-    localStorage.setItem(verKey, "9.0");
+    localStorage.setItem(verKey, "9.1-free-first");
   }
   const savedM = localStorage.getItem("my_agent_model");
   sel.value = validIds.includes(savedM) ? savedM : d.default_model;

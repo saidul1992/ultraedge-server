@@ -68,28 +68,32 @@ ALLOWED_EXTRA_ROOTS = [
 ]
 
 AVAILABLE_MODELS = [
-    {"id": "google/gemini-4-hydrogen", "label": "Gemini 4 Hydrogen (Antigravity Flagship)"},
-    {"id": "google/gemini-4-neon", "label": "Gemini 4 Neon (Deep Pro)"},
-    {"id": "google/gemini-3.8-flash", "label": "Gemini 3.8 Flash (Fast 1M)"},
-    {"id": "anthropic/claude-sonnet-5.5", "label": "Claude Sonnet 5.5 (Flagship)"},
-    {"id": "deepseek/deepseek-v4-pro-0813", "label": "DeepSeek V4 Pro Reasoning"},
-    {"id": "openai/gpt-5.6-luna-pro", "label": "GPT-5.6 Luna Pro (1M)"},
-    {"id": "deepseek/deepseek-v4.1-flash", "label": "DeepSeek V4.1 Flash (Budget)"},
-    {"id": "nvidia/nemotron-3-ultra-550b-a55b:free", "label": "UltraEdge 550B (Free)"},
+    {"id": "nvidia/nemotron-3-ultra-550b-a55b:free", "label": "UltraEdge 550B (Free First)"},
     {"id": "nvidia/nemotron-3.5-super-vl:free", "label": "UltraEdge Vision (Free)"},
+    {"id": "meta/muse-ember-1.1:free", "label": "Muse Ember 1.1 (Free 1M)"},
+    {"id": "google/gemma-4-31b-it:free", "label": "Gemma 4 31B (Free)"},
     {"id": "openrouter/free", "label": "UltraEdge Auto (Free)"},
+    {"id": "google/gemini-4-hydrogen", "label": "Gemini 4 Hydrogen (Paid)"},
+    {"id": "google/gemini-4-neon", "label": "Gemini 4 Neon (Paid)"},
+    {"id": "google/gemini-3.8-flash", "label": "Gemini 3.8 Flash (Paid)"},
+    {"id": "anthropic/claude-sonnet-5.5", "label": "Claude Sonnet 5.5 (Paid)"},
+    {"id": "deepseek/deepseek-v4-pro-0813", "label": "DeepSeek V4 Pro (Paid)"},
+    {"id": "openai/gpt-5.6-luna-pro", "label": "GPT-5.6 Luna Pro (Paid)"},
+    {"id": "deepseek/deepseek-v4.1-flash", "label": "DeepSeek V4.1 Flash (Paid)"},
 ]
-DEFAULT_MODEL = "google/gemini-4-hydrogen"
+DEFAULT_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
 FALLBACK_MODELS = [
+    "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "nvidia/nemotron-3.5-super-vl:free",
+    "meta/muse-ember-1.1:free",
+    "google/gemma-4-31b-it:free",
+    "openrouter/free",
     "google/gemini-4-hydrogen",
     "google/gemini-3.8-flash",
+    "deepseek/deepseek-v4.1-flash",
     "anthropic/claude-sonnet-5.5",
     "deepseek/deepseek-v4-pro-0813",
     "openai/gpt-5.6-luna-pro",
-    "deepseek/deepseek-v4.1-flash",
-    "nvidia/nemotron-3-ultra-550b-a55b:free",
-    "nvidia/nemotron-3.5-super-vl:free",
-    "openrouter/free",
 ]
 
 DANGEROUS_SHELL_PATTERNS = [
@@ -1919,18 +1923,27 @@ def call_gemini_stream(
     oa_tools = _build_openai_tools(exclude_tools=exclude_tools)
 
     vision_models = {
+        "nvidia/nemotron-3.5-super-vl:free",
+        "meta/muse-ember-1.1:free",
+        "google/gemma-4-31b-it:free",
+        "openrouter/free",
         "google/gemini-4-hydrogen",
         "google/gemini-4-neon",
         "google/gemini-3.8-flash",
         "anthropic/claude-sonnet-5.5",
         "deepseek/deepseek-v4.1-flash",
         "openai/gpt-5.6-luna-pro",
-        "nvidia/nemotron-3.5-super-vl:free",
-        "openrouter/free",
     }
     models_to_try = [model] + [m for m in FALLBACK_MODELS if m != model]
     if has_img and model not in vision_models:
-        pref_vis = ["google/gemini-4-hydrogen", "google/gemini-3.8-flash", "deepseek/deepseek-v4.1-flash", "nvidia/nemotron-3.5-super-vl:free"]
+        pref_vis = [
+            "nvidia/nemotron-3.5-super-vl:free",
+            "meta/muse-ember-1.1:free",
+            "google/gemma-4-31b-it:free",
+            "google/gemini-4-hydrogen",
+            "google/gemini-3.8-flash",
+            "deepseek/deepseek-v4.1-flash",
+        ]
         models_to_try = pref_vis + [m for m in models_to_try if m not in pref_vis]
 
     last_err = "Temporary AI capacity issue."
