@@ -44,7 +44,7 @@ from typing import Any
 IST = timezone(timedelta(hours=5, minutes=30))
 APP_DIR = Path(__file__).resolve().parent
 STATIC_DIR = APP_DIR / "static"
-UI_VERSION = "9.9.9"
+UI_VERSION = "10.0.0"
 
 _MAC_ENV_PATH = Path.home() / ".ultraedge_mac.env"
 if _MAC_ENV_PATH.is_file():
@@ -237,20 +237,24 @@ def synthesize_neural_mp3(text: str, lang: str = "hi-IN", profile: int = 0, spee
         return b""
 
     if edge_tts:
-        if lang == "as-IN":
+        if lang == "bn-IN":
             voice = "bn-IN-TanishaaNeural"
+        elif lang == "as-IN":
+            voice = "bn-IN-TanishaaNeural"
+            clean = clean.replace("ৰ", "র").replace("ৱ", "ও")
         elif lang == "en-IN":
-            voice = "en-IN-NeerjaNeural"
+            voice = "en-IN-NeerjaExpressiveNeural"
         else:
             voice = "hi-IN-SwaraNeural"
-        spd = max(0.85, min(1.85, float(speed or 1.0)))
+        spd = max(0.85, min(1.65, float(speed or 1.0)))
         if profile == 1:
-            base_pct, pitch = 8, "+3Hz"
+            base_pct, pitch = -2, "+2Hz"
         elif profile == 2:
-            base_pct, pitch = 24, "+2Hz"
+            base_pct, pitch = 8, "+1Hz"
         else:
-            base_pct, pitch = 20, "+1Hz"
-        rate_pct = max(-10, min(45, int(round(base_pct + (spd - 1.0) * 30))))
+            base_pct, pitch = 2, "+0Hz"
+        # Do NOT double-speedup server-side when client playbackRate applies speed cleanly
+        rate_pct = max(-10, min(20, int(round(base_pct))))
         rate = f"{rate_pct:+d}%"
 
         if len(clean) <= 120:
@@ -2250,15 +2254,21 @@ def call_gemini_stream(
         sys_txt += f"\n\nPERMANENT LEARNED USER RULES & MEMORIES (ALWAYS OBEY):\n{mem_lines}"
 
     if voice_mode:
-        if voice_lang == "as-IN":
-            lang_rule = "Speak in warm, natural **Assamese (অসমীয়া script)** like a friendly Assamese female AI assistant."
+        if voice_lang == "bn-IN":
+            lang_rule = "Speak in warm, authentic **Bengali (বাংলা script)** with respectful 'আপনি'. Do NOT write Hindi or English words unless technical nouns."
+        elif voice_lang == "as-IN":
+            lang_rule = "Speak in warm, authentic **Assamese (অসমীয়া script)** with respectful 'আপুনি'. Do NOT mix Bengali or Hindi."
         elif voice_lang == "en-IN":
             lang_rule = "Speak in warm, natural **Indian English** like a friendly female AI assistant."
         else:
-            lang_rule = "Speak in warm, polite **Hindi/Hinglish** using feminine grammar and ALWAYS address the user with 'Aap/Aapka' (NEVER tu/tera/tum), e.g., 'main sun rahi hoon', 'abhi check karti hoon'."
+            lang_rule = (
+                "OVERRIDE ROMAN-HINGLISH RULE FOR SPEECH PRONUNCIATION: Write the entire reply in pure, natural spoken **Hindi Devanagari script (`हिन्दी`)** "
+                "(e.g., 'नमस्ते जी, मैं सुन रही हूँ, अभी देख कर बताती हूँ') so the Indian neural TTS pronounces every word 100% natively! "
+                "Use respectful 'आप / जी' and feminine grammar."
+            )
         sys_txt += (
-            f"\n\n**LIVE VOICE MODE:** {lang_rule} Keep replies natural, expressive, and concise (1 to 3 short spoken sentences). "
-            "NO markdown tables, NO URLs, NO symbols like *, #, `. Call live tools (`delta_live_overview`, `web_search`, `browse_web`) whenever needed!"
+            f"\n\n**LIVE VOICE MODE:** {lang_rule} If the user speaks a different Indian language (Hindi/Bengali/Assamese/English), match their language in its native script. "
+            "Keep replies crisp and natural (1 to 3 short spoken sentences). NO markdown tables, NO URLs, NO symbols like *, #, `. Call live tools (`delta_live_overview`, `web_search`, `browse_web`) whenever needed!"
         )
     elif mode == "planning":
         sys_txt += (
@@ -2913,7 +2923,7 @@ class AgentHTTPHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/health":
-            return self._send_json(200, {"ok": True, "app": "UltraEdge AI", "version": "9.9.9", "ui_version": UI_VERSION, "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1", "live_voice_ws": _LIVE_VOICE_STARTED, "models": AVAILABLE_MODELS, "default_model": DEFAULT_MODEL})
+            return self._send_json(200, {"ok": True, "app": "UltraEdge AI", "version": "10.0.0", "ui_version": UI_VERSION, "mac_app": os.environ.get("MY_AGENT_MAC_APP") == "1", "live_voice_ws": _LIVE_VOICE_STARTED, "models": AVAILABLE_MODELS, "default_model": DEFAULT_MODEL})
 
         if path == "/api/ui-version":
             return self._send_json(200, {"ok": True, "ui_version": UI_VERSION})

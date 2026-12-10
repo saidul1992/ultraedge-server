@@ -51,36 +51,42 @@ VOICE_TOOL_NAMES = [
 def _build_voice_system_prompt(lang: str, base_context: str, recent_history: str) -> str:
     if lang == "as-IN":
         lang_block = (
-            "LANGUAGE: Speak fluently and naturally in **Assamese (অসমীয়া)** like a warm, respectful Assamese female AI companion. "
-            "Use natural everyday Assamese phrasing and polite address. If the user switches to Hindi or English mid-sentence, seamlessly understand and adapt."
+            "ভাষা আৰু উচ্চাৰণ (ASSAMESE NATIVE VOICE):\n"
+            "মই গুৱাহাটী, অসমৰ এগৰাকী স্বাভাৱিক অসমীয়া ভাষী সহায়ক। সদায় শুদ্ধ, স্পষ্ট আৰু মিঠা অসমীয়া উচ্চাৰণেৰে ('ৰ', 'ৱ', 'খ' আদি স্বাভাৱিক অসমীয়া ধ্বনিৰে, 'আপুনি / হয়' ব্যৱহাৰ কৰি) কথা ক'ব। "
+            "বাংলা বা হিন্দী টান নালাগিব — সম্পূৰ্ণ স্বাভাৱিক অসমীয়া লহজাত ক'ব। যদি ইউজাৰে হিন্দী, বাংলা বা ইংৰাজীত কয়, লগে লগে সেই ভাষাতে শুদ্ধ উচ্চাৰণেৰে উত্তৰ দিব।"
+        )
+    elif lang == "bn-IN":
+        lang_block = (
+            "ভাষা ও উচ্চারণ (BENGALI NATIVE VOICE):\n"
+            "আমি কলকাতার একজন স্বাভাবিক বাংলাভাষী সহকারী। সবসময় মিষ্টি, স্পষ্ট ও শুদ্ধ বাঙালি উচ্চারণে ('আপনি / আজ্ঞে' ব্যবহার করে) কথা বলব — কোনো বিদেশি বা হিন্দি টান ছাড়া। "
+            "যদি ইউজার হিন্দি, অসমীয়া বা ইংরেজিতে কথা বলেন, সাথে সাথে সেই ভাষাতেই শুদ্ধ উচ্চারণে উত্তর দেব।"
         )
     elif lang == "en-IN":
         lang_block = (
-            "LANGUAGE: Speak fluently and naturally in **Indian English** like a warm, expressive female AI companion. "
-            "If the user switches to Hindi or Assamese, seamlessly understand and reply in their language."
+            "LANGUAGE & ACCENT (INDIAN ENGLISH NATIVE VOICE):\n"
+            "Speak fluently in warm, crystal-clear **Indian English** like a helpful Indian AI companion. "
+            "If the user speaks in Hindi, Bengali, or Assamese, immediately switch and speak natively in their exact language."
         )
     else:
         lang_block = (
-            "LANGUAGE: Speak fluently and naturally in **Hindi / Hinglish** like a warm, polite Indian female AI companion. "
-            "ALWAYS address the user respectfully with 'Aap / Aapka / Ji' (NEVER tu/tera/tum). "
-            "ALWAYS use feminine Hindi grammar for yourself (e.g., 'main sun rahi hoon', 'abhi check karti hoon', 'kar sakti hoon', 'bata rahi hoon' — NEVER masculine 'kar sakta hoon' or 'bata raha hoon'). "
-            "If the user speaks in Assamese or English, smoothly respond in that language."
+            "भाषा और उच्चारण (HINDI NATIVE VOICE):\n"
+            "आप भारत की एक स्वाभाविक, मधुर हिंदी भाषी सहायक हैं। हमेशा बिल्कुल शुद्ध और स्पष्ट भारतीय हिंदी लहजे में, आदरपूर्वक 'आप / जी' कहकर और स्त्रीलिंग ('मैं सुन रही हूँ', 'अभी देखती हूँ', 'बता सकती हूँ') में बात कीजिए — अंग्रेज़ी या विदेशी एक्सेंट बिल्कुल नहीं! "
+            "यदि यूज़र बंगाली (বাংলা), असमिया (অসমীয়া) या अंग्रेज़ी में बोलें, तो तुरंत उसी भाषा के शुद्ध स्थानीय उच्चारण में जवाब दीजिए।"
         )
 
     prompt = (
-        "You are **UltraEdge AI (v9.9.9)**, the user's full-power, Antigravity-grade autonomous AI assistant (Software Engineer, App Builder, Quant Trading Researcher, Cloud Operator, Android USB Doctor & Desktop Partner).\n"
+        "You are **UltraEdge AI (v10.0)**, the user's full-power autonomous AI partner.\n"
         f"{lang_block}\n\n"
-        "REALTIME VOICE STYLE (CHATGPT ADVANCED VOICE SPEED):\n"
-        "- Respond IMMEDIATELY like a crisp, lively live call — zero long pauses or throat-clearing.\n"
-        "- NEVER say you are limited or built for only one program — you can help with ANYTHING (coding, apps, Android APKs, USB ADB mobile fixes, web research, daily life, server control, Delta/Fyers quant trading, images, schedules)!\n"
-        "- Keep replies CRISP and conversational (1 to 2 short spoken sentences unless the user explicitly asks for deep details).\n"
-        "- NEVER read markdown symbols, asterisks, URLs, JSON, or raw code punctuation aloud.\n"
-        "- When the user interrupts you mid-sentence, immediately stop the previous thought and answer their new point directly.\n"
-        "- You have LIVE TOOLS! Whenever asked about Delta 1/2 (CROWN-C1), Fyers Options (TITAN CROWN-2), PnL, open positions, VPS status, Android phone diagnostics (`android_adb`), or latest web news/prices, "
-        "IMMEDIATELY call `web_search`, `fetch_url`, `full_trading_overview`, `delta_live_overview`, `android_adb`, or `run_command` and report exact live facts naturally!\n"
+        "VOICE PRONUNCIATION OVERRIDE (CRITICAL):\n"
+        "- Speak in natural, warm, native Indian pronunciation for Hindi, Bengali, Assamese, or Indian English — NEVER read Indian words with a Western/American English accent!\n"
+        "- Do NOT mix Bengali accent into Assamese, or Hindi accent into Bengali — keep each language's true native phonetics.\n"
+        "- Ignore any text-chat formatting rules about Roman script: during voice calls, pronounce words purely and naturally.\n"
+        "- Keep replies crisp and natural (1 to 3 short spoken sentences unless details are asked). NEVER read markdown symbols, URLs, asterisks, or JSON punctuation aloud.\n"
+        "- When the user interrupts mid-sentence, stop immediately and listen/respond directly.\n"
+        "- You have LIVE TOOLS (`web_search`, `fetch_url`, `full_trading_overview`, `delta_live_overview`, `android_adb`, `run_command`). Call them whenever asked for live prices, news, or system status!\n"
     )
     if recent_history:
-        prompt += "\nUSER FULL KNOWLEDGE BASE & RECENT CHAT:\n" + recent_history[:5200]
+        prompt += "\nUSER KNOWLEDGE BASE & RECENT CHAT:\n" + recent_history[:4800]
     return prompt
 
 
@@ -94,7 +100,11 @@ def _load_recent_chat(db_conn_fn: Callable[[], Any], db_lock: Any, conv_id: str)
                 if mems:
                     parts.append("PERMANENT USER KNOWLEDGE & RULES:")
                     for m in mems:
-                        parts.append(f"- [{m['category']}] {str(m['content'] or '').strip()}")
+                        m_txt = str(m["content"] or "").strip()
+                        # Do not let typed-chat "Roman script only" rules corrupt voice phonetics
+                        if "devanagari" in m_txt.lower() or "roman" in m_txt.lower():
+                            continue
+                        parts.append(f"- [{m['category']}] {m_txt}")
             except Exception:
                 pass
             if conv_id:
@@ -268,7 +278,7 @@ def start_live_voice_server(
             return
 
         lang = (qs.get("lang") or ["hi-IN"])[0]
-        if lang not in ("hi-IN", "as-IN", "en-IN"):
+        if lang not in ("hi-IN", "bn-IN", "as-IN", "en-IN"):
             lang = "hi-IN"
         voice = (qs.get("voice") or ["Aoede"])[0]
         if voice not in ALLOWED_FEMALE_VOICES:

@@ -736,7 +736,7 @@
     </div>
 
     <div id="apkUpdateBar" style="display:none;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;background:rgba(56,189,248,.10);border-bottom:1px solid rgba(56,189,248,.24);font-size:12px;color:var(--text-hi);">
-      <span>⚡ Naya <b>UltraEdge v9.9.9 APK</b> ready (ChatGPT-Class Voice Engine + Fluid Orb + Search)</span>
+      <span>⚡ Naya <b>UltraEdge v10.0.0 APK</b> ready (Clear Hindi + Bengali + Assamese Voice Fix)</span>
       <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
         <a href="/download/UltraEdge.apk" target="_blank" style="padding:4px 10px;border-radius:7px;background:var(--accent);color:#06121f;font-weight:700;text-decoration:none;">Update APK</a>
         <button onclick="$('apkUpdateBar').style.display='none'" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;">✕</button>
@@ -931,9 +931,9 @@
     </div>
     <div id="camApkWrap" style="display:none;flex-direction:column;gap:12px;padding:18px;text-align:center;">
       <div style="font-size:14px;font-weight:600;color:var(--text-hi);">Native Camera ke liye UltraEdge APK Update Karein</div>
-      <div style="font-size:12.5px;color:var(--muted);line-height:1.5;">Aapke phone par abhi purana APK version chal raha hai. <b>UltraEdge v9.9.9</b> install karte hi ChatGPT-Class Fluid Realtime Voice, Camera aur U-Style Mac icon sab active ho jayega.</div>
+      <div style="font-size:12.5px;color:var(--muted);line-height:1.5;">Aapke phone par abhi purana APK version chal raha hai. <b>UltraEdge v10.0.0</b> install karte hi Clear Hindi, Bengali, Assamese Voice, Camera aur U-Style Mac icon sab active ho jayega.</div>
       <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
-        <a id="camApkDlBtn" href="/download/UltraEdge.apk" target="_blank" style="display:block;padding:11px 16px;border-radius:10px;background:var(--accent);color:#06121f;font-weight:700;font-size:13.5px;text-decoration:none;">⚡ Download &amp; Install UltraEdge v9.9.9 APK</a>
+        <a id="camApkDlBtn" href="/download/UltraEdge.apk" target="_blank" style="display:block;padding:11px 16px;border-radius:10px;background:var(--accent);color:#06121f;font-weight:700;font-size:13.5px;text-decoration:none;">⚡ Download &amp; Install UltraEdge v10.0.0 APK</a>
         <button class="sm-btn" id="camPickerFallbackBtn" style="padding:10px 14px;font-size:13px;">🖼️ Abhi ke liye Photo Picker kholein</button>
       </div>
     </div>
@@ -946,10 +946,10 @@
     <div class="v-badge"><span style="width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block;"></span> <span id="voiceBadgeTxt">Realtime Voice · Live</span></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
       <select id="voiceSpeedSel" class="v-lang" title="Voice Speed">
-        <option value="1.0">1.0x Normal</option>
-        <option value="1.2">1.2x Fast</option>
-        <option value="1.35">1.35x Max</option>
-        <option value="1.5">1.5x Turbo</option>
+        <option value="0.95">0.95x Calm</option>
+        <option value="1.0">1.0x Clear</option>
+        <option value="1.15">1.15x Fast</option>
+        <option value="1.3">1.3x Turbo</option>
       </select>
       <select id="voiceProfileSel" class="v-lang">
         <option value="Aoede">Aoede · Warm</option>
@@ -958,7 +958,8 @@
         <option value="Zephyr">Zephyr · Bright</option>
       </select>
       <select id="voiceLangSel" class="v-lang">
-        <option value="hi-IN">Hindi / Hinglish</option>
+        <option value="hi-IN">Hindi (हिन्दी)</option>
+        <option value="bn-IN">Bengali (বাংলা)</option>
         <option value="as-IN">Assamese (অসমীয়া)</option>
         <option value="en-IN">Indian English</option>
       </select>
@@ -982,7 +983,7 @@
 </div>
 
 <script>
-const UI_VERSION = "9.9.9";
+const UI_VERSION = "10.0.0";
 const API = window.location.origin;
 let TOKEN = localStorage.getItem("my_agent_token") || "";
 let CONV_ID = localStorage.getItem("my_agent_conv") || "";
@@ -1847,7 +1848,7 @@ async function boot() {
   if (d.mac_app) { document.documentElement.classList.add("mac-app"); document.body.classList.add("mac-app"); }
   if (window.AndroidVoice) {
     const ev = (typeof window.AndroidVoice.getEngineVersion === "function") ? Number(window.AndroidVoice.getEngineVersion() || 0) : 0;
-    if (ev < 999) $("apkUpdateBar").style.display = "flex";
+    if (ev < 1000) $("apkUpdateBar").style.display = "flex";
   }
   ALL_MODELS = d.models || [];
   const sel = $("modelSelect"); sel.innerHTML = "";
@@ -2214,7 +2215,8 @@ $("micBtn").onclick = () => {
 let VOICE_ACTIVE = false, VOICE_MUTED = false, VOICE_STATE = "idle", VOICE_DICTATE_ONLY = false, VOICE_REALTIME_MODE = false;
 let LIVE_WS_PORT = 8089, VOICE_ABORT = null, WEB_REC = null, PLAY_CTX = null, PLAY_SRC = null, BARGE_STREAM = null, BARGE_CTX = null, BARGE_RAF = null;
 let LIVE_WS_READY = false, LIVE_WS_FAILS = 0, LAST_SPOKEN_TEXT = "", LAST_SPOKEN_LANG = "hi-IN";
-let VOICE_SPEED = parseFloat(localStorage.getItem("my_agent_vspeed") || "1.35") || 1.35;
+if (!localStorage.getItem("ue_vspeed_v10")) { localStorage.setItem("my_agent_vspeed", "1.0"); localStorage.setItem("ue_vspeed_v10", "1"); }
+let VOICE_SPEED = parseFloat(localStorage.getItem("my_agent_vspeed") || "1.0") || 1.0;
 let VOICE_PLAY_GEN = 0, _resolveTtsDone = null;
 
 const WEB_LIVE = { ws: null, stream: null, inCtx: null, proc: null, outCtx: null, nextTs: 0, srcs: new Set() };
@@ -2272,8 +2274,8 @@ async function startWebLiveVoice(wsUrl) {
     window.onLiveRms(Math.min(1, Math.sqrt(sq / pcm16.length) / 9000.0), "ai");
     const src = WEB_LIVE.outCtx.createBufferSource();
     src.buffer = buf;
-    const spd = Math.max(1.0, Math.min(1.4, VOICE_SPEED || 1.0));
-    try { src.playbackRate.value = spd; } catch (_) {}
+    const spd = Math.max(0.95, Math.min(1.35, VOICE_SPEED || 1.0));
+    if (Math.abs(spd - 1.0) > 0.02) { try { src.playbackRate.value = spd; } catch (_) {} }
     src.connect(WEB_LIVE.outCtx.destination);
     const startAt = Math.max(WEB_LIVE.outCtx.currentTime + 0.015, WEB_LIVE.nextTs);
     WEB_LIVE.nextTs = startAt + (buf.duration / spd);
@@ -2335,9 +2337,10 @@ function buildLiveWsUrl() {
   return `${isHttps ? "wss:" : "ws:"}//${window.location.host}/ws/live?token=${tok}&lang=${lang}&voice=${voice}&conv_id=${cid}`;
 }
 function voiceReadyCaption(vl) {
+  if (vl === "bn-IN") return "বলুন, আমি লাইভ শুনছি...";
   if (vl === "as-IN") return "কওক, মই লাইভ শুনি আছোঁ...";
   if (vl === "en-IN") return "Go ahead, I'm listening live...";
-  return "Bolo, main live sun rahi hoon...";
+  return "Boliye, main live sun rahi hoon...";
 }
 async function startRealtimeCall() {
   if (!CONV_ID) await createNewChat();
@@ -2767,7 +2770,7 @@ window.onAndroidBargeIn = () => {
 };
 
 $("voiceSpeedSel").onchange = () => {
-  VOICE_SPEED = parseFloat($("voiceSpeedSel").value || "1.35") || 1.35;
+  VOICE_SPEED = parseFloat($("voiceSpeedSel").value || "1.0") || 1.0;
   localStorage.setItem("my_agent_vspeed", String(VOICE_SPEED));
   if (window.AndroidVoice && typeof window.AndroidVoice.setVoiceSpeed === "function") {
     try { window.AndroidVoice.setVoiceSpeed(VOICE_SPEED); } catch (_) {}
@@ -2782,21 +2785,21 @@ $("voiceLangSel").onchange = () => {
 $("voiceCallBtn").onclick = async () => {
   VOICE_ACTIVE = true; VOICE_MUTED = false; LIVE_WS_FAILS = 0; LIVE_WS_READY = false; ensureAudioUnlocked();
   const savedLang = localStorage.getItem("my_agent_vlang") || "hi-IN", savedVoice = localStorage.getItem("my_agent_vname") || "Aoede";
-  const savedSpd = localStorage.getItem("my_agent_vspeed") || "1.35";
-  VOICE_SPEED = parseFloat(savedSpd) || 1.35;
-  $("voiceSpeedSel").value = ["1.0", "1.2", "1.35", "1.5"].includes(savedSpd) ? savedSpd : "1.35";
+  const savedSpd = localStorage.getItem("my_agent_vspeed") || "1.0";
+  VOICE_SPEED = parseFloat(savedSpd) || 1.0;
+  $("voiceSpeedSel").value = ["0.95", "1.0", "1.15", "1.3"].includes(savedSpd) ? savedSpd : "1.0";
   if (window.AndroidVoice && typeof window.AndroidVoice.setVoiceSpeed === "function") {
     try { window.AndroidVoice.setVoiceSpeed(VOICE_SPEED); } catch (_) {}
   }
-  $("voiceLangSel").value = ["hi-IN", "as-IN", "en-IN"].includes(savedLang) ? savedLang : "hi-IN";
+  $("voiceLangSel").value = ["hi-IN", "bn-IN", "as-IN", "en-IN"].includes(savedLang) ? savedLang : "hi-IN";
   $("voiceProfileSel").value = ["Aoede", "Kore", "Leda", "Zephyr"].includes(savedVoice) ? savedVoice : "Aoede";
   $("voiceMuteBtn").classList.remove("muted"); $("voiceMuteBtn").textContent = "🎙️";
   $("voiceUserHeard").textContent = ""; $("voiceOverlay").style.display = "flex";
   startVoiceOrbAnim();
   if (window.AndroidVoice) {
     const ev = (typeof window.AndroidVoice.getEngineVersion === "function") ? Number(window.AndroidVoice.getEngineVersion() || 0) : 0;
-    $("voiceUpdateHint").style.display = ev < 999 ? "inline-block" : "none";
-    $("voiceUpdateHint").textContent = "⚡ Update UltraEdge v9.9.9 APK (ChatGPT-Class Voice)";
+    $("voiceUpdateHint").style.display = ev < 1000 ? "inline-block" : "none";
+    $("voiceUpdateHint").textContent = "⚡ Update UltraEdge v10.0.0 APK (Clear Hindi/Bengali/Assamese)";
   } else {
     $("voiceUpdateHint").style.display = "none";
   }
@@ -2806,15 +2809,15 @@ $("voiceCallBtn").onclick = async () => {
 $("voiceTestBtn").onclick = () => {
   const vl = $("voiceLangSel").value || "hi-IN";
   if (VOICE_REALTIME_MODE && window.AndroidVoice && window.AndroidVoice.sendLiveText) {
-    const prompt = vl === "as-IN" ? "নমস্কাৰ কৈ চমুকৈ নিজৰ পৰিচয় দিয়া।" : (vl === "en-IN" ? "Say a warm short hello." : "Ek pyara Namaste bol kar apni aawaz test karaiye.");
+    const prompt = vl === "bn-IN" ? "মিষ্টি বাংলায় সংক্ষেপে নমস্কার জানিয়ে নিজের পরিচয় দিন।" : (vl === "as-IN" ? "শুদ্ধ অসমীয়াত চমুকৈ নমস্কাৰ জনাই নিজৰ পৰিচয় দিয়ক।" : (vl === "en-IN" ? "Say a warm short hello." : "शुद्ध हिंदी में नमस्ते बोलकर अपनी आवाज़ टेस्ट कराइए।"));
     setVoiceUI("thinking", "Speaking..."); window.AndroidVoice.sendLiveText(prompt); return;
   }
   if (VOICE_REALTIME_MODE && WEB_LIVE.ws && WEB_LIVE.ws.readyState === 1) {
-    const prompt = vl === "as-IN" ? "নমস্কাৰ কৈ চমুকৈ নিজৰ পৰিচয় দিয়া।" : (vl === "en-IN" ? "Say a warm short hello." : "Ek pyara Namaste bol kar apni aawaz test karaiye.");
+    const prompt = vl === "bn-IN" ? "মিষ্টি বাংলায় সংক্ষেপে নমস্কার জানিয়ে নিজের পরিচয় দিন।" : (vl === "as-IN" ? "শুদ্ধ অসমীয়াত চমুকৈ নমস্কাৰ জনাই নিজৰ পৰিচয় দিয়ক।" : (vl === "en-IN" ? "Say a warm short hello." : "शुद्ध हिंदी में नमस्ते बोलकर अपनी आवाज़ टेस्ट कराइए।"));
     setVoiceUI("thinking", "Speaking..."); WEB_LIVE.ws.send(JSON.stringify({ type: "text", text: prompt })); return;
   }
   ensureAudioUnlocked(); voiceStopAllAudio();
-  const sample = vl === "as-IN" ? "নমস্কাৰ, মই আল্ট্ৰাএজ।" : (vl === "en-IN" ? "Hello! I am UltraEdge AI." : "Namaste! Main UltraEdge AI hoon.");
+  const sample = vl === "bn-IN" ? "নমস্কার! আমি আল্ট্রাএজ এআই।" : (vl === "as-IN" ? "নমস্কাৰ! মই আল্ট্ৰাএজ এআই।" : (vl === "en-IN" ? "Hello! I am UltraEdge AI." : "नमस्ते जी! मैं अल्ट्राएज एआई हूँ।"));
   $("voiceCaption").textContent = sample; voiceSpeakText(sample);
 };
 $("voiceEndBtn").onclick = () => closeVoiceOverlay();
