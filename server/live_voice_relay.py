@@ -68,7 +68,7 @@ def _build_voice_system_prompt(lang: str, base_context: str, recent_history: str
         )
 
     prompt = (
-        "You are **UltraEdge AI (v9.9.8)**, the user's full-power, Antigravity-grade autonomous AI assistant (Software Engineer, App Builder, Quant Trading Researcher, Cloud Operator, Android USB Doctor & Desktop Partner).\n"
+        "You are **UltraEdge AI (v9.9.9)**, the user's full-power, Antigravity-grade autonomous AI assistant (Software Engineer, App Builder, Quant Trading Researcher, Cloud Operator, Android USB Doctor & Desktop Partner).\n"
         f"{lang_block}\n\n"
         "REALTIME VOICE STYLE (CHATGPT ADVANCED VOICE SPEED):\n"
         "- Respond IMMEDIATELY like a crisp, lively live call — zero long pauses or throat-clearing.\n"
@@ -179,7 +179,7 @@ async def _connect_gemini_live(
         for use_no_think in (True, False):
             try:
                 gws = await asyncio.wait_for(
-                    websockets.connect(url, max_size=None, ping_interval=20, ping_timeout=20),
+                    websockets.connect(url, max_size=None, ping_interval=20, ping_timeout=20, compression=None),
                     timeout=5.0,
                 )
                 gen_cfg: dict[str, Any] = {
@@ -204,8 +204,8 @@ async def _connect_gemini_live(
                                 "disabled": False,
                                 "startOfSpeechSensitivity": "START_SENSITIVITY_HIGH",
                                 "endOfSpeechSensitivity": "END_SENSITIVITY_HIGH",
-                                "prefixPaddingMs": 40,
-                                "silenceDurationMs": 180,
+                                "prefixPaddingMs": 30,
+                                "silenceDurationMs": 160,
                             }
                         },
                         "tools": [{"functionDeclarations": tool_decls}],
@@ -480,6 +480,7 @@ def start_live_voice_server(
                 max_size=2 * 1024 * 1024,
                 ping_interval=20,
                 ping_timeout=20,
+                compression=None,
             ):
                 print(f"[LiveVoice] Gemini Realtime Voice Relay listening on ws://{host}:{port}/ws/live", flush=True)
                 await asyncio.Future()

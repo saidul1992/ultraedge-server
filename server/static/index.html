@@ -617,46 +617,30 @@
   .modal-hdr { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .modal-body { flex: 1; overflow-y: auto; padding: 18px; line-height: 1.62; }
 
-  /* REALTIME VOICE OVERLAY (Preserved 100% for Android + Web) */
+  /* CHATGPT-STYLE PURE BLACK REALTIME VOICE OVERLAY */
   #voiceOverlay {
     display: none; position: fixed; inset: 0; z-index: 160;
-    background: radial-gradient(circle at 50% 42%, #1C2029 0%, #101114 75%);
+    background: #000000;
     flex-direction: column; align-items: center; justify-content: space-between;
     padding: max(22px, env(safe-area-inset-top)) 20px max(34px, env(safe-area-inset-bottom));
   }
   .v-top { width: 100%; max-width: 520px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-  .v-badge { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 99px; background: rgba(255,255,255,.06); border: 1px solid var(--border); font-size: 12px; font-weight: 500; }
-  .v-lang { background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-size: 12px; outline: none; }
+  .v-badge { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 99px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); font-size: 12px; font-weight: 500; color: #E4E4E7; }
+  .v-lang { background: rgba(255,255,255,.08); color: #F4F4F5; border: 1px solid rgba(255,255,255,.14); border-radius: 9px; padding: 6px 10px; font-size: 12px; outline: none; }
   .v-center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; max-width: 520px; text-align: center; }
-  .v-orb-wrap { position: relative; width: 186px; height: 186px; display: flex; align-items: center; justify-content: center; margin-bottom: 24px; cursor: pointer; }
-  .v-orb-ring { position: absolute; inset: -14px; border-radius: 50%; border: 2px solid rgba(168,199,250,.28); transition: transform .2s ease; }
-  .v-orb {
-    width: 146px; height: 146px; border-radius: 50%;
-    background: radial-gradient(circle at 35% 30%, #DCEBFF 0%, #60A5FA 40%, #2563EB 82%, #1E3A8A 100%);
-    box-shadow: 0 0 55px rgba(96,165,250,.4); transition: background .28s ease, box-shadow .28s ease, transform .25s ease;
-  }
-  #voiceOverlay.state-listening .v-orb { animation: orbBreathe 2.8s ease-in-out infinite; }
-  #voiceOverlay.state-speaking .v-orb {
-    background: radial-gradient(circle at 35% 30%, #E0E7FF 0%, #A78BFA 42%, #7C3AED 82%, #4C1D95 100%);
-    box-shadow: 0 0 70px rgba(167,139,250,.55); animation: orbSpeak .65s ease-in-out infinite alternate;
-  }
-  #voiceOverlay.state-thinking .v-orb {
-    background: radial-gradient(circle at 35% 30%, #FEF3C7 0%, #34D399 45%, #059669 85%, #064E3B 100%);
-    animation: orbThink 1.3s ease-in-out infinite alternate;
-  }
-  @keyframes orbBreathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.05); } }
-  @keyframes orbSpeak { 0% { transform: scale(.98); } 100% { transform: scale(1.11); } }
-  @keyframes orbThink { 0% { transform: scale(.98); } 100% { transform: scale(1.06); } }
-  .v-state-lbl { font-size: 13.5px; font-weight: 600; color: var(--accent); margin-bottom: 10px; }
-  .v-user-heard { font-size: 13px; color: var(--muted); min-height: 20px; margin-bottom: 10px; max-width: 90%; }
-  .v-caption { font-size: 15px; line-height: 1.5; color: var(--text-hi); max-height: 155px; overflow-y: auto; padding: 0 12px; }
-  .v-controls { display: flex; align-items: center; gap: 22px; }
+  .v-orb-wrap { position: relative; width: 224px; height: 224px; display: flex; align-items: center; justify-content: center; margin-bottom: 18px; cursor: pointer; }
+  #voiceCanvas { width: 224px; height: 224px; display: block; border-radius: 50%; }
+  .v-state-lbl { font-size: 13.5px; font-weight: 500; color: rgba(255,255,255,.72); margin-bottom: 8px; letter-spacing: .2px; }
+  .v-user-heard { font-size: 13px; color: rgba(255,255,255,.48); min-height: 18px; margin-bottom: 8px; max-width: 90%; }
+  .v-caption { font-size: 15px; line-height: 1.5; color: #F4F4F5; max-height: 145px; overflow-y: auto; padding: 0 12px; }
+  .v-controls { display: flex; align-items: center; gap: 26px; }
   .v-btn {
-    width: 58px; height: 58px; border-radius: 50%; border: 1px solid var(--border);
-    background: rgba(255,255,255,.08); color: var(--text-hi); font-size: 20px;
-    display: flex; align-items: center; justify-content: center; cursor: pointer;
+    width: 58px; height: 58px; border-radius: 50%; border: 1px solid rgba(255,255,255,.14);
+    background: rgba(255,255,255,.10); color: #F4F4F5; font-size: 20px;
+    display: flex; align-items: center; justify-content: center; cursor: pointer; transition: transform .12s, background .12s;
   }
-  .v-btn.muted { background: rgba(251,191,36,.2); border-color: var(--amber); color: var(--amber); }
+  .v-btn:active { transform: scale(.94); }
+  .v-btn.muted { background: rgba(251,191,36,.22); border-color: var(--amber); color: var(--amber); }
   .v-btn.end { background: #EF4444; border-color: #EF4444; color: #fff; }
 </style>
 </head>
@@ -752,7 +736,7 @@
     </div>
 
     <div id="apkUpdateBar" style="display:none;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;background:rgba(56,189,248,.10);border-bottom:1px solid rgba(56,189,248,.24);font-size:12px;color:var(--text-hi);">
-      <span>⚡ Naya <b>UltraEdge v9.9.8 APK</b> ready (ChatGPT-Speed Live Voice + Ultra-Fast Web Search)</span>
+      <span>⚡ Naya <b>UltraEdge v9.9.9 APK</b> ready (ChatGPT-Class Voice Engine + Fluid Orb + Search)</span>
       <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
         <a href="/download/UltraEdge.apk" target="_blank" style="padding:4px 10px;border-radius:7px;background:var(--accent);color:#06121f;font-weight:700;text-decoration:none;">Update APK</a>
         <button onclick="$('apkUpdateBar').style.display='none'" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;">✕</button>
@@ -947,9 +931,9 @@
     </div>
     <div id="camApkWrap" style="display:none;flex-direction:column;gap:12px;padding:18px;text-align:center;">
       <div style="font-size:14px;font-weight:600;color:var(--text-hi);">Native Camera ke liye UltraEdge APK Update Karein</div>
-      <div style="font-size:12.5px;color:var(--muted);line-height:1.5;">Aapke phone par abhi purana APK version chal raha hai. <b>UltraEdge v9.9.8</b> install karte hi ChatGPT-Speed Realtime Voice, Camera aur U-Style Mac icon sab active ho jayega.</div>
+      <div style="font-size:12.5px;color:var(--muted);line-height:1.5;">Aapke phone par abhi purana APK version chal raha hai. <b>UltraEdge v9.9.9</b> install karte hi ChatGPT-Class Fluid Realtime Voice, Camera aur U-Style Mac icon sab active ho jayega.</div>
       <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
-        <a id="camApkDlBtn" href="/download/UltraEdge.apk" target="_blank" style="display:block;padding:11px 16px;border-radius:10px;background:var(--accent);color:#06121f;font-weight:700;font-size:13.5px;text-decoration:none;">⚡ Download &amp; Install UltraEdge v9.9.8 APK</a>
+        <a id="camApkDlBtn" href="/download/UltraEdge.apk" target="_blank" style="display:block;padding:11px 16px;border-radius:10px;background:var(--accent);color:#06121f;font-weight:700;font-size:13.5px;text-decoration:none;">⚡ Download &amp; Install UltraEdge v9.9.9 APK</a>
         <button class="sm-btn" id="camPickerFallbackBtn" style="padding:10px 14px;font-size:13px;">🖼️ Abhi ke liye Photo Picker kholein</button>
       </div>
     </div>
@@ -981,9 +965,8 @@
     </div>
   </div>
   <div class="v-center">
-    <div class="v-orb-wrap" id="voiceOrbTap" title="Speak anytime to interrupt">
-      <div class="v-orb-ring" id="voiceRing"></div>
-      <div class="v-orb" id="voiceOrb"></div>
+    <div class="v-orb-wrap" id="voiceOrbTap" title="Tap or speak anytime to interrupt">
+      <canvas id="voiceCanvas" width="448" height="448"></canvas>
     </div>
     <div class="v-state-lbl" id="voiceStateLbl">Connecting...</div>
     <div class="v-user-heard" id="voiceUserHeard"></div>
@@ -999,7 +982,7 @@
 </div>
 
 <script>
-const UI_VERSION = "9.9.8";
+const UI_VERSION = "9.9.9";
 const API = window.location.origin;
 let TOKEN = localStorage.getItem("my_agent_token") || "";
 let CONV_ID = localStorage.getItem("my_agent_conv") || "";
@@ -1864,7 +1847,7 @@ async function boot() {
   if (d.mac_app) { document.documentElement.classList.add("mac-app"); document.body.classList.add("mac-app"); }
   if (window.AndroidVoice) {
     const ev = (typeof window.AndroidVoice.getEngineVersion === "function") ? Number(window.AndroidVoice.getEngineVersion() || 0) : 0;
-    if (ev < 998) $("apkUpdateBar").style.display = "flex";
+    if (ev < 999) $("apkUpdateBar").style.display = "flex";
   }
   ALL_MODELS = d.models || [];
   const sel = $("modelSelect"); sel.innerHTML = "";
@@ -2398,15 +2381,92 @@ window.onLiveWsEvent = (rawJson) => {
     if (t === "closed") setTimeout(() => { if (VOICE_ACTIVE && VOICE_REALTIME_MODE) startRealtimeCall(); }, 1000);
   }
 };
+let ORB_RAF = null, ORB_TARGET = 0, ORB_ENERGY = 0, ORB_SRC = "mic", ORB_T = 0;
+function stopVoiceOrbAnim() {
+  if (ORB_RAF) { cancelAnimationFrame(ORB_RAF); ORB_RAF = null; }
+  ORB_TARGET = 0; ORB_ENERGY = 0;
+}
+function startVoiceOrbAnim() {
+  if (ORB_RAF) return;
+  const cvs = $("voiceCanvas");
+  if (!cvs || !cvs.getContext) return;
+  const ctx = cvs.getContext("2d");
+  const W = cvs.width, H = cvs.height, CX = W / 2, CY = H / 2;
+  const drawFrame = () => {
+    if (!VOICE_ACTIVE) { ORB_RAF = null; return; }
+    ORB_T += 0.025 + ORB_ENERGY * 0.045;
+    ORB_TARGET *= 0.90;
+    ORB_ENERGY += (ORB_TARGET - ORB_ENERGY) * 0.24;
+    ctx.clearRect(0, 0, W, H);
+
+    const st = VOICE_STATE;
+    const idleWave = Math.sin(ORB_T * 1.4) * 3.5;
+    const R = (st === "speaking" ? 132 : (st === "thinking" ? 120 : 126)) + ORB_ENERGY * 42 + idleWave;
+
+    // Soft outer ambient halo
+    const halo = ctx.createRadialGradient(CX, CY, R * 0.4, CX, CY, R * 1.38);
+    if (st === "thinking") {
+      halo.addColorStop(0, "rgba(56, 189, 248, 0.28)");
+      halo.addColorStop(1, "rgba(0, 0, 0, 0)");
+    } else {
+      halo.addColorStop(0, st === "speaking" ? "rgba(125, 211, 252, 0.45)" : "rgba(96, 165, 250, 0.30)");
+      halo.addColorStop(1, "rgba(0, 0, 0, 0)");
+    }
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(CX, CY, R, 0, Math.PI * 2);
+    ctx.clip();
+
+    // Base rich ChatGPT cerulean-sky sphere
+    const baseGrad = ctx.createRadialGradient(CX - R * 0.22, CY - R * 0.25, R * 0.1, CX, CY, R);
+    baseGrad.addColorStop(0, "#E0F2FE");
+    baseGrad.addColorStop(0.45, st === "speaking" ? "#38BDF8" : "#60A5FA");
+    baseGrad.addColorStop(0.85, "#1D4ED8");
+    baseGrad.addColorStop(1, "#0F172A");
+    ctx.fillStyle = baseGrad;
+    ctx.fillRect(CX - R, CY - R, R * 2, R * 2);
+
+    // Swirling fluid cloud wisps inside sphere
+    ctx.globalCompositeOperation = "lighter";
+    const amp = 0.22 + ORB_ENERGY * 0.42;
+    for (let i = 0; i < 4; i++) {
+      const a = ORB_T * (1.1 + i * 0.35) + i * 1.57;
+      const ox = CX + Math.cos(a) * R * amp;
+      const oy = CY + Math.sin(a * 1.3) * R * amp;
+      const lr = R * (0.68 + 0.14 * Math.sin(ORB_T + i));
+      const g = ctx.createRadialGradient(ox, oy, 2, ox, oy, lr);
+      if (i % 2 === 0) {
+        g.addColorStop(0, "rgba(255, 255, 255, 0.48)");
+        g.addColorStop(0.5, "rgba(186, 230, 253, 0.24)");
+        g.addColorStop(1, "rgba(0, 0, 0, 0)");
+      } else {
+        g.addColorStop(0, "rgba(147, 197, 253, 0.36)");
+        g.addColorStop(0.6, "rgba(37, 99, 235, 0.15)");
+        g.addColorStop(1, "rgba(0, 0, 0, 0)");
+      }
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(ox, oy, lr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    ORB_RAF = requestAnimationFrame(drawFrame);
+  };
+  ORB_RAF = requestAnimationFrame(drawFrame);
+}
 window.onLiveRms = (norm, src) => {
   if (!VOICE_ACTIVE) return;
-  const v = Math.max(0, Math.min(1, Number(norm) || 0));
-  $("voiceRing").style.transform = `scale(${(1.0 + v * (src === "ai" ? 0.34 : 0.28)).toFixed(2)})`;
+  ORB_SRC = src || "mic";
+  ORB_TARGET = Math.max(ORB_TARGET, Math.max(0, Math.min(1, Number(norm) || 0)));
 };
 window.onLiveBackPressed = () => closeVoiceOverlay();
 async function closeVoiceOverlay() {
   const wasRealtime = VOICE_REALTIME_MODE;
   VOICE_ACTIVE = false; VOICE_REALTIME_MODE = false;
+  stopVoiceOrbAnim();
   stopWebLiveVoice();
   try { if (window.AndroidVoice && window.AndroidVoice.stopLiveCall) window.AndroidVoice.stopLiveCall(); } catch (_) {}
   voiceStopAllAudio();
@@ -2429,9 +2489,8 @@ function setVoiceUI(st, label) {
     VOICE_STATE = st;
     ov.classList.remove("state-listening", "state-thinking", "state-speaking");
     ov.classList.add("state-" + st);
-    if (st !== "listening") $("voiceRing").style.transform = "scale(1)";
   }
-  const txt = label || (st === "listening" ? "Listening..." : (st === "thinking" ? "Thinking..." : "Speaking..."));
+  const txt = label || (st === "listening" ? "Listening" : (st === "thinking" ? "Thinking..." : "Speaking"));
   if ($("voiceStateLbl").textContent !== txt) $("voiceStateLbl").textContent = txt;
 }
 function cleanForSpeech(md) { return String(md || "").replace(/```[\s\S]*?```/g, " Code screen par likh diya hai. ").replace(/https?:\/\/\S+/g, "").replace(/[#*_`~|>[\]]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 1400); }
@@ -2678,10 +2737,11 @@ let _lastRmsFrame = 0;
 window.onAndroidVoiceRms = (db) => {
   if (!VOICE_ACTIVE || VOICE_REALTIME_MODE || VOICE_STATE !== "listening") return;
   const now = performance.now();
-  if (now - _lastRmsFrame < 75) return;
+  if (now - _lastRmsFrame < 45) return;
   _lastRmsFrame = now;
-  const sc = db < 2.2 ? 1.0 : (1.0 + Math.min(0.26, (db - 2.2) * 0.032));
-  $("voiceRing").style.transform = `scale(${sc.toFixed(2)})`;
+  const norm = db < 2.0 ? 0.0 : Math.min(1.0, (db - 2.0) / 8.0);
+  ORB_SRC = "mic";
+  ORB_TARGET = Math.max(ORB_TARGET, norm);
 };
 window.onAndroidSpeakDone = () => {
   if (_resolveTtsDone) { const fn = _resolveTtsDone; _resolveTtsDone = null; fn(); return; }
@@ -2732,10 +2792,11 @@ $("voiceCallBtn").onclick = async () => {
   $("voiceProfileSel").value = ["Aoede", "Kore", "Leda", "Zephyr"].includes(savedVoice) ? savedVoice : "Aoede";
   $("voiceMuteBtn").classList.remove("muted"); $("voiceMuteBtn").textContent = "🎙️";
   $("voiceUserHeard").textContent = ""; $("voiceOverlay").style.display = "flex";
+  startVoiceOrbAnim();
   if (window.AndroidVoice) {
     const ev = (typeof window.AndroidVoice.getEngineVersion === "function") ? Number(window.AndroidVoice.getEngineVersion() || 0) : 0;
-    $("voiceUpdateHint").style.display = ev < 998 ? "inline-block" : "none";
-    $("voiceUpdateHint").textContent = "⚡ Update UltraEdge v9.9.8 APK (ChatGPT-Speed Voice)";
+    $("voiceUpdateHint").style.display = ev < 999 ? "inline-block" : "none";
+    $("voiceUpdateHint").textContent = "⚡ Update UltraEdge v9.9.9 APK (ChatGPT-Class Voice)";
   } else {
     $("voiceUpdateHint").style.display = "none";
   }
