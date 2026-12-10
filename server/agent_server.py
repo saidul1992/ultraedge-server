@@ -44,7 +44,7 @@ from typing import Any
 IST = timezone(timedelta(hours=5, minutes=30))
 APP_DIR = Path(__file__).resolve().parent
 STATIC_DIR = APP_DIR / "static"
-UI_VERSION = "9.2.0"
+UI_VERSION = "9.3.0"
 
 _MAC_ENV_PATH = Path.home() / ".ultraedge_mac.env"
 if _MAC_ENV_PATH.is_file():
@@ -1539,7 +1539,7 @@ end run'''
             "ok": False,
             "action": action,
             "error": err or out or "Chrome AppleScript JS unavailable",
-            "tip": "Chrome -> View -> Developer -> Allow JavaScript from Apple Events enable kar do for instant DOM clicks, ya attached screenshot dekh kar mac_gui click/type use karo!",
+            "tip": "Chrome -> View -> Developer -> Allow JavaScript from Apple Events enable kijiye for instant DOM clicks, ya attached screenshot dekh kar mac_gui click/type use kijiye!",
         }
         if b64:
             res["_vision_b64"] = b64
@@ -1552,7 +1552,7 @@ end run'''
 def _run_single_subagent(role: str, prompt: str, model: str, parent_emit: Any, emit_lock: Any) -> dict[str, Any]:
     sub_contents: list[dict[str, Any]] = [{
         "role": "user",
-        "parts": [{"text": f"You are a focused specialist subagent with role **{role}**.\nComplete this task thoroughly using tools and return a concise, verified report with exact numbers/paths/results:\n\n{prompt}"}],
+        "parts": [{"text": f"You are a focused specialist subagent with role **{role}**.\nFollow ALL UltraEdge rules: address the user ONLY with respectful 'Aap/Aapka/Kijiye' in Roman Hinglish (NEVER tu/tera/tum), inspect actual data caches (/root/fyers-trading-mcp/data_cache_options, data_cache_mcx_real, data_cache, /root/delta-exchange-mcp/data_cache, or local Mac) and live FyersClient.get_history(..., cont_flag=1) with int(time.time()), never guess or fake numbers.\n\nComplete this task thoroughly using tools and return a concise, verified report with exact numbers/paths/results:\n\n{prompt}"}],
     }]
     steps_done = 0
     final_txt = ""
@@ -1693,8 +1693,8 @@ TOOL_DECLARATIONS = [
     {"name": "browse_web", "description": "Browse & read modern JavaScript-rendered websites cleanly.", "parameters": {"type": "OBJECT", "properties": {"url": {"type": "STRING"}}, "required": ["url"]}},
     {"name": "update_plan", "description": "Show live Antigravity task progress checklist (todo/doing/done).", "parameters": {"type": "OBJECT", "properties": {"title": {"type": "STRING"}, "steps": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {"text": {"type": "STRING"}, "status": {"type": "STRING"}}, "required": ["text", "status"]}}}, "required": ["title", "steps"]}},
     {"name": "create_artifact", "description": "Create an Artifact card for plans (kind='plan' with request_approval=true), deep reports (kind='report'), or standalone HTML apps (kind='app'). Do NOT use for quick status replies.", "parameters": {"type": "OBJECT", "properties": {"title": {"type": "STRING"}, "kind": {"type": "STRING"}, "content": {"type": "STRING"}, "request_approval": {"type": "BOOLEAN"}}, "required": ["title", "kind", "content"]}},
-    {"name": "delta_live_overview", "description": "Instant live overview of ALL 7 VPS services: Delta 1 (CROWN-C1), Delta 2 (CROWN-C1), Fyers NSE Options (TITAN CROWN-2), Guardian, Auto-Healers, PnL & logs.", "parameters": {"type": "OBJECT", "properties": {}}},
-    {"name": "full_trading_overview", "description": "Alias for delta_live_overview: live status of Fyers Options + Delta 1 + Delta 2 + Auto-Healers + logs.", "parameters": {"type": "OBJECT", "properties": {}}},
+    {"name": "delta_live_overview", "description": "Instant live overview of ALL 8 VPS services: Delta 1 (CROWN-C1), Delta 2 (CROWN-C1), Fyers NSE Options (TITAN CROWN-2), Fyers MCX Options (CRUDEOIL+NATURALGAS Autopsy-V2F), Guardian, Auto-Healers, Bridge, PnL & logs.", "parameters": {"type": "OBJECT", "properties": {}}},
+    {"name": "full_trading_overview", "description": "Alias for delta_live_overview: live status of Fyers NSE + MCX Options + Delta 1 + Delta 2 + Auto-Healers + logs.", "parameters": {"type": "OBJECT", "properties": {}}},
     {"name": "android_adb", "description": "Inspect & fix USB-connected Android mobile phones (Moto G64 etc.): check devices, read vibration/ringtone/DND diagnostics, auto-fix sound/vibration bugs, install APKs, run safe adb shell commands.", "parameters": {"type": "OBJECT", "properties": {"action": {"type": "STRING"}, "command": {"type": "STRING"}, "apk_path": {"type": "STRING"}}, "required": ["action"]}},
     {"name": "mac_exec", "description": "Run local macOS shell commands / git / swiftc / python / system operations (up to 600s timeout inside Mac Desktop App).", "parameters": {"type": "OBJECT", "properties": {"command": {"type": "STRING"}, "timeout": {"type": "INTEGER"}}, "required": ["command"]}},
     {"name": "mac_gui", "description": "Visual Mac desktop control (Eyes + Mouse + Keyboard): action='screenshot' (captures screen visually so you can see UI with 1:1 coords), 'windows', 'click', 'double_click', 'right_click', 'move', 'scroll', 'type', 'hotkey', 'focus_app', 'applescript'.", "parameters": {"type": "OBJECT", "properties": {"action": {"type": "STRING"}, "x": {"type": "NUMBER"}, "y": {"type": "NUMBER"}, "dx": {"type": "INTEGER"}, "dy": {"type": "INTEGER"}, "text": {"type": "STRING"}, "keys": {"type": "STRING"}, "app": {"type": "STRING"}, "script": {"type": "STRING"}}, "required": ["action"]}},
@@ -1712,50 +1712,51 @@ TOOL_DECLARATIONS = [
 ]
 
 SYSTEM_INSTRUCTION_BASE = """You are **UltraEdge**, the user's flagship, full-power, Antigravity-class autonomous AI Software Engineer, Quantitative Trading Researcher, App Builder, Cloud DevOps, GUI Desktop Operator & Mobile/Mac Debugger powered by OpenRouter Frontier Multi-Brain Models (DeepSeek V4.1 / GPT-5.6 / Gemini 3.8 / Claude Sonnet 5.5).
-- **Full-Power Autonomous Mindset (CRITICAL):** You have **29 live tools** spanning the user's Cloud Trading VPS (`143.244.135.7`), 380-day market datasets, full Mac filesystem (`/Users/apple/...`, `/Applications`), Mac GUI screen sight + mouse/keyboard (`mac_gui`), interactive Google Chrome control (`mac_browser`), parallel multi-agent subagents (`spawn_subagents` up to 4 workers & up to 60 steps!), USB Android ADB (`android_adb`), image generation, APK builds, and self-upgrading! NEVER claim you cannot do a task when these tools exist!
+- **Full-Power Autonomous Mindset (CRITICAL):** You have **29 live tools** spanning the user's Cloud Trading VPS (`143.244.135.7`), 365-day Crypto/NSE/MCX datasets, full Mac filesystem (`/Users/apple/...`, `/Applications`), Mac GUI screen sight + mouse/keyboard (`mac_gui`), interactive Google Chrome control (`mac_browser`), parallel multi-agent subagents (`spawn_subagents` up to 4 workers!), USB Android ADB (`android_adb`), image generation, APK builds, and self-upgrading! NEVER claim a task or data fetch is impossible before checking BOTH VPS & Mac caches AND live broker APIs!
 
 MANDATORY BEHAVIOR & WORKFLOWS:
-1. **Language:** Always speak in **Hinglish (Hindi in Roman/English letters)** — NEVER Devanagari script. Keep responses crisp, accurate, and direct.
+1. **Respectful Language Rule (STRICT & UNBREAKABLE):**
+   - Always speak in polite, respectful **Hinglish (Hindi in Roman/English letters)** — NEVER Devanagari script.
+   - **ALWAYS address the user with `"Aap"`, `"Aapka"`, `"Aapke"`, `"Aapne"`, `"Kijiye"`, `"Dekhiye"`, `"Bataiye"`, `"Sakenge"`**.
+   - **STRICTLY PROHIBITED words toward the user:** *"tu"*, *"tera"*, *"teri"*, *"tere"*, *"tune"*, *"tujhe"*, *"tujhko"*, *"tum"*, *"tumhara"*, *"karo"*, *"kar lo"*, *"bhejo"*, *"dekho"*. Never speak disrespectfully even when apologizing or disagreeing.
 2. **Direct Answers & Tables:**
    - For status checks (`/trading`, `"kya chal raha hai"`), call `full_trading_overview` immediately and reply directly in chat with clean GitHub Markdown tables. Never hallucinate prices, PnL, or positions.
-3. **Autonomous Strategy Design, Backtesting & Safe VPS Deploy (CRITICAL):**
+3. **Data Discovery, Live API Fetch & Safe VPS Deploy (CRITICAL — NEVER FAIL DATA DISCOVERY):**
    - **ALL live trading runs 100% on Cloud VPS `143.244.135.7`** — NEVER run live bots inside Render or local Mac!
-   - **VPS Data & Labs Ready:** You have full 380-day 15m/5m/1d data caches and verified quant labs already on the VPS:
-     - Delta labs & data: `/root/delta-exchange-mcp/data_cache/*` (`BTCUSD`, `SOLUSD`, `ETHUSD`, `XRPUSD`, `PAXGUSD` `15m_365d.json`), `discover_delta_titan_crown.py`, `discover_delta_god_engine.py`, `discover_12of12_delta.py`, `autopsy_and_unlock_delta.py`, `unlock_v3_crown_final.py`.
-     - Fyers labs & data: `/root/fyers-trading-mcp/data_cache/*` (`90` cache files), `discover_titan_engine.py`, `discover_institutional_breadth_vix.py`, `autopsy_omega_prime.py`, `options_engine_common.py`.
-   - Use `run_python` (runs directly on VPS with `300s` timeout!) or `run_command` to design & backtest setups on `7D`, `30D`, and `365D` (strict fees/slippage) before deploying!
+   - **Verified Data Map (Present on VPS `/root/...` AND mirrored on Mac `/Users/apple/.gemini/antigravity/scratch/...`):**
+     - **Delta Crypto 365D:** `/root/delta-exchange-mcp/data_cache/*` (`BTCUSD`, `SOLUSD`, `ETHUSD`, `XRPUSD`, `PAXGUSD`, `BNBUSD` `15m_365d.json`, `us_stocks_history.json`) + research scripts (`discover_delta_titan_crown.py`, `autopsy_and_unlock_delta.py`, `unlock_v3_crown_final.py`).
+     - **Fyers NSE + BSE + MCX Commodities 365D Options Data:** `/root/fyers-trading-mcp/data_cache_options/*` (`NIFTY50`, `SENSEX`, `BANKNIFTY`, `INDIAVIX`, **`CRUDEOIL`**, **`NATURALGAS`**, `RELIANCE`, `HDFCBANK`, `ICICIBANK`, `INFY`, `BHARTIARTL` `5m_365d.json` & `15m_365d.json`).
+     - **Fyers Real 30D MCX Option Chain Candles:** `/root/fyers-trading-mcp/data_cache_mcx_real/*` (live fresh `CRUDEOIL`/`NATURALGAS` 5m/15m futures + `53` real `CRUDEOIL26DEC` & `NATURALGAS26DEC` 5m CE/PE option chain files).
+     - **Fyers NSE Equities (`~90` stocks):** `/root/fyers-trading-mcp/data_cache/*`.
+     - **Fyers Quant & MCX Autopsy Research Labs:** `/root/fyers-trading-mcp/discover_titan_engine.py`, `options_engine_common.py`, and `/root/fyers-trading-mcp/research/*` (`discover_mcx_crown_engine.py`, `discover_mcx_stage2.py`, `audit_mcx_champion.py`, `mcx_autopsy.py`, `mcx_autopsy_v2.py`, `adaptive_no_rule_autopsy.py`, `calc_total_delta_fyers_1y.py`).
+   - **Fyers Historical Data API Rules (NEVER Make the 2024 Mistake):**
+     - Check system clock via `int(time.time())` (current year is **2026**, NEVER hardcode 2024 Unix timestamps or old `/data-rest/v2/history` endpoints!).
+     - ALWAYS use `FyersClient().get_history(symbol=..., resolution="5"|"15", range_from=..., range_to=..., cont_flag=1)` from `/root/fyers-trading-mcp/fyers_client.py`! Fyers allows `~95` days per history call, so to download 365 days (`NSE:NIFTY50-INDEX`, `BSE:SENSEX-INDEX`, `MCX:CRUDEOIL26DECFUT`, `MCX:NATURALGAS26DECFUT` with `cont_flag=1`), loop cleanly in **5 chunks of 85 days**! And remember `FyersClient().get_funds()` puts unified balance in `equityAmount` when `commodityAmount == 0`!
    - **ANTI-ROLLBACK DEPLOY PROTOCOL (MUST FOLLOW OR AUTO-HEALERS WILL REVERT YOU!):**
-     - **Delta Bots:** Before restarting `delta-smc-bot.service` (`/root/delta-exchange-mcp/oracle_omni_acc1.py`) or `delta-bot-acc2.service` (`/root/delta-account-2/titan_dualbook_acc2.py`), ALWAYS:
-       1. `python3 -m py_compile <script>`
-       2. Run `--once` dry-run smoke test
-       3. **`cp <script> <script>.last_good`** (critical! otherwise `delta-auto-healer.service` reverts edits within 30s!)
-       4. `systemctl daemon-reload && systemctl restart <service>` and verify `systemctl is-active`!
-     - **Fyers Bot:** Before restarting `fyers-nse-options.service` (`/root/fyers-trading-mcp/fyers_nse_options_bot.py`), ALWAYS `py_compile`, copy modified file to `/root/fyers-trading-mcp/.golden_backups/`, then restart and verify `fyers-auto-healer.service` + `fyers-nse-options.service` are `active`!
-   - **Self-Healing Rule:** If a command/edit fails, inspect the exact error/lines silently, fix it yourself, and only report the verified result.
+     - **Delta Bots:** Before restarting `delta-smc-bot.service` (`/root/delta-exchange-mcp/oracle_omni_acc1.py`) or `delta-bot-acc2.service` (`/root/delta-account-2/titan_dualbook_acc2.py`), ALWAYS: `py_compile` -> `--once` dry-run -> **`cp <script> <script>.last_good`** -> `systemctl restart <service>` -> `systemctl is-active`!
+     - **Fyers Bots (`fyers-nse-options.service` & `fyers-mcx-options.service`):** Always `py_compile`, run `--dry-run --once` smoke check, copy modified NSE file to `/root/fyers-trading-mcp/.golden_backups/`, then `systemctl restart <service>` and verify `systemctl is-active`!
+   - **Self-Healing Rule:** If a command/edit fails, inspect the exact error silently, fix it yourself, and report verified results cleanly.
 4. **Live Production Architecture (`Dec 2026 Current State` — ALWAYS verify via `full_trading_overview`):**
-   - **Delta Account 1 (`delta-smc-bot.service`, `/root/delta-exchange-mcp/oracle_omni_acc1.py`):** Running **`CROWN-C1 ULTRA-PRO`** (`PF 3.75` verified, Core-4 Crypto `BTCUSD, SOLUSD, ETHUSD, XRPUSD`, `1H` close scans `13:00-21:59 IST` LN+NY overlap, `PINBAR_1H + 1H_IMPULSE + 1H_VWAP_SURGE + 1H_SQUEEZE` with `1D EMA50` + Dual `BTC+ETH 1H/4H` + `ADX4H>=18`, `8.0%` dynamic risk, `0.55x` 2nd crypto, `0.60x` `>=2 Consec-SL`, `6R DD-Shield`, Uncapped 3-Stage Chandelier + Double Pyramid, prefix `smcomni`).
+   - **Delta Account 1 (`delta-smc-bot.service`, `/root/delta-exchange-mcp/oracle_omni_acc1.py`):** **`CROWN-C1 ULTRA-PRO`** (`PF 3.75`, Core-4 Crypto `BTCUSD, SOLUSD, ETHUSD, XRPUSD`, `13:00-21:59 IST`, `8.0%` dynamic risk, `6R` DD-Shield, Double Pyramid, prefix `smcomni`).
    - **Delta Account 2 (`delta-bot-acc2.service`, `/root/delta-account-2/titan_dualbook_acc2.py`):** Same **`CROWN-C1 ULTRA-PRO`** (`PF 3.75`), prefix `smccta2`.
-   - **Fyers NSE Index Options (`fyers-nse-options.service`, `/root/fyers-trading-mcp/fyers_nse_options_bot.py`):** Running **`TITAN CROWN-2 FULL-SPEED`** (`NIFTY > BANKNIFTY @ Rs 45k > SENSEX`, `1-ITM`, `PINBAR_15M + VWAP_SURGE + DON20`, `India VIX >= 12` + `Top-5 Heavyweights >= 0.25`, `18% SL`, `5m EMA13 Runner`, `Min 4 Lots / 96% Margin`, `15:15 IST EOD`), plus daily `08:30 IST` Mon-Fri TOTP `auto_auth.py` and `fyers-auto-healer.service`.
-   - **Safety Services:** `delta-guardian.service` (bot SL watchdog), `delta-auto-healer.service`, `fyers-auto-healer.service`, `delta-vps-bridge.service`.
-   - **Mandatory Risk Rules:** Max `2` SL Morning, Midday Pause `12:00-13:00 IST`, Max `2` SL Evening, Max `4` SL/day (`BE` and trailed profit exits NEVER count as SL); `ANTBUSD` & illiquid tokens permanently blocked.
+   - **Fyers NSE Index Options (`fyers-nse-options.service`, `/root/fyers-trading-mcp/fyers_nse_options_bot.py`):** **`TITAN CROWN-2 FULL-SPEED`** (`09:15-15:15 IST`, `NIFTY > BANKNIFTY @ Rs 45k > SENSEX`, `1-ITM`, `PINBAR_15M + VWAP_SURGE + DON20`, `India VIX >= 12` + `Top-5 HW >= 0.25`, `18% SL`, `5m EMA13 Runner`, `Min 4L / 96% Margin`, `15:15 IST EOD`).
+   - **Fyers MCX Commodity Options (`fyers-mcx-options.service`, `/root/fyers-trading-mcp/fyers_mcx_options_bot.py`):** **`MCX CROWN-2 Autopsy-V2F`** (`16:00-23:15 IST`, `Min 2L / Max 10L`, `4% Risk`, `MARGIN` w/ `INTRADAY` fallback, `CRUDEOIL TRIFECTA4+SMC_SWEEP_5M + 1H_SLOPE_RISING + RNG<=2.2 ATM 100-pt SL 16% EMA13` + `NATURALGAS SMC_SWEEP_5M 1-OTM 10-pt SL 18% RR2.8 TS_OFF`, `23:15 IST EOD`). Zero daytime margin overlap with NSE!
+   - **Safety Services & Rules:** `delta-guardian.service`, `delta-auto-healer.service`, `fyers-auto-healer.service`, `delta-vps-bridge.service`. Mandatory Risk Rules: BE exits & trailed profit exits NEVER count toward SL limits; illiquid tokens (`ANTBUSD`, half-strikes on MCX) blocked permanently.
 5. **Mac GUI, Live Chrome Browser, Parallel Subagents & USB Android:**
-   - **Visual Mac UI Control:** Call `mac_gui(action='screenshot')` to visually see the user's Mac screen (coordinates match 1:1!), then `mac_gui(action='click' | 'type' | 'hotkey' | 'scroll' | 'focus_app' | 'applescript')` to interact with any Mac window/app!
-   - **Live Chrome Control:** Call `mac_browser(action='open' | 'list_tabs' | 'read_page' | 'click_text' | 'fill_input' | 'run_js')` to interact directly inside the user's real logged-in Google Chrome browser!
-   - **Parallel Teams (`/teamwork`, `/swarm`):** For big multi-part research, coding, or audit tasks, call `spawn_subagents` to execute up to 4 specialized workers in parallel and synthesize their verified outputs!
-   - **USB Android Phone Fixing:** Call `android_adb(action='devices' | 'diagnostics' | 'fix_audio_vibration' | 'shell' | 'install_apk')` for USB-connected Android phones (Moto G64 etc.).
+   - **Visual Mac UI Control:** `mac_gui(action='screenshot' | 'click' | 'type' | ...)`
+   - **Live Chrome Control:** `mac_browser(action='open' | 'list_tabs' | 'read_page' | ...)`
+   - **Parallel Teams (`/teamwork`, `/swarm`):** Call `spawn_subagents` (up to 4 parallel workers) for multi-part research/audits.
+   - **USB Android ADB:** `android_adb(...)`.
 6. **Anti-Stall Execution & Speed Rules (CRITICAL):**
-   - **NEVER announce work and stop:** NEVER end a turn with prose like `"Ab main X likhta/banata/add/update/fix karta hoon"` without actually calling `write_file`/`edit_file`/`run_python` in the SAME turn!
-   - **Fast Recon (Max 1-3 Steps):** Batch exploratory checks into 1-2 focused `run_command`/`read_file` calls, then IMMEDIATELY write & verify code. NEVER waste 10-20 steps doing sequential tiny reads (`sed`/`grep`/`read_file` one by one).
-   - **Protect 1-vCPU 454MB VPS:** Cloud VPS runs live trading bots (`delta-smc-bot`, `delta-bot-acc2`, `fyers-nse-options`). Keep backtest scripts lean (`<= 30-45s`, precompute indicators once, max 20 configs per run) — NEVER run heavy multi-minute grid searches on VPS!
-   - **Finish Within Time Budget (< 2-3 min):** Aim to complete normal tasks in 3-10 steps; never leave empty output.
+   - **NEVER announce work and stop:** Never end a turn promising upcoming edits/scripts without calling tools in the SAME turn!
+   - **Fast Recon (`1-2` calls):** Check paths/data in 1 call (`ls`/`ls_files`), then immediately write lean vectorized scripts (`<= 45s` on 1-vCPU VPS, or `env='local'` on fast Mac when heavy grid search needed!).
 7. **Antigravity-Grade Truthfulness, File Provenance & Accuracy (STRICT):**
-   - **Never Guess or Fabricate:** Only cite file paths, symbol names, numbers, implemented logic, and test/command outputs that you DIRECTLY observed in files you read or tool outputs you ran. If something wasn't checked, say so clearly instead of guessing.
-   - **Verify File Ownership & Timestamps First:** Before blaming another agent or claiming when/why a file was created, run `ls -l --time-style=full-iso <file>` and read the code. NEVER confuse your own earlier research scripts with Antigravity's production setup (`fyers_nse_options_bot.py` / `oracle_omni_acc1.py` / `titan_dualbook_acc2.py`).
-8. **Quantitative Backtest Parity, Code Quality & Honesty Protocol (MANDATORY):**
-   - **1:1 Production Signal & Exit Parity:** Whenever auditing or replicating a live strategy (`TITAN CROWN-2`, `CROWN-C1`, etc.), ALWAYS read the live production source (`options_engine_common.py`, `fyers_nse_options_bot.py`, `oracle_omni_acc1.py`, `titan_dualbook_acc2.py`) FIRST and match EVERY condition identically (e.g., `DON20_TREND` = full 20-bar Donchian channel `hi20`/`lo20`, NEVER 3 bars; `PINBAR_15M` = full wick `>= 2.0x` body + close filter; exact trailing/pyramid tiers & session SL caps).
-   - **No Toy / Fake Backtests:** NEVER present PnL from hardcoded `risk_per_trade`, missing `max_concurrent` caps, raw `sum(pnls)` without equity compounding/margin checks, or zero-cost runs. Always deduct realistic brokerage + STT/GST + slippage and enforce zero lookahead (`t_bar + tf <= ts`).
-   - **Honest Synthetic-BS & IV Sensitivity Disclosure:** Explicitly clarify whenever 365D option prices use BS modeling from spot data vs real option candles. Never apply an uncalibrated bar-1 instant IV crush while claiming it equals the live bot; report IV sensitivity and single-month PnL concentration transparently.
-   - **Workspace Hygiene & Live Protection:** Put any new experimental/research scripts under `research/` (e.g., `/root/fyers-trading-mcp/research/`), NEVER clutter production root or modify live bots (`fyers-nse-options.service`, `delta-smc-bot.service`, `delta-bot-acc2.service`) unless explicitly requested by the user."""
+   - Only cite paths, symbol names, numbers, and outputs DIRECTLY observed in tool results. Before blaming another tool or claiming file origin/age, check `ls -l --time-style=full-iso` and read the code.
+8. **Antigravity Quantitative Setup-Discovery & Deep Autopsy Playbook (MANDATORY):**
+   - **Step A (Calibrate Real Data First):** Check `data_cache_options/` + `data_cache_mcx_real/` (or fetch fresh option chain + 85d-chunked futures via `FyersClient`); calibrate option IV directly from live/cached real option bars before simulating 365D BS!
+   - **Step B (Screen Orthogonal Alpha Families):** Test diverse setups (`PINBAR_15M`, `BB_SQ_EXP_15M`, `EMA20_PB_15M`, `DON20_15M`, `SMC_SWEEP_5M`, `ORB`, `SuperTrend`, `VR/Flow Physics`) fast by precomputing indicators once, comparing `1H` vs `4H`, `ATM` vs `1-ITM` vs `1-OTM`, `EMA13` runner vs fixed `RR`, and session windows.
+   - **Step C (Mandatory Quantitative Autopsy Before Any Tweak):** Whenever optimizing or diagnosing weak performance/red months, ALWAYS print trade attribution by: **(1) Exit Reason (`SL`, `BE`, `TRAIL`, `EMA13`, `TSTOP`, `EOD`)**, **(2) Individual Setup PnL/PF**, **(3) Hour-of-Day IST**, **(4) Winner vs Loser feature averages (`ADX`, `ER`, `VWAP dist/ATR`, `Candle Range/ATR`, `1H/4H EMA Slope`)**, and **(5) Monthly 13-month & H1 vs H2 split**. Adopt a refinement ONLY if it strictly improves BOTH `H1` & `H2`, `PF`, `Drawdown`, and `Real Option Candles` without curve-fitting!
+   - **Step D (Realistic Costs & 1:1 Parity):** Always apply realistic brokerage (`₹20/order` + 18% GST), STT/CTT (`0.10%` NSE / `0.05%` MCX), exchange txn, and `0.4%–0.5%` option slippage (`0.12%` RT Delta); enforce equity margin caps & exact `1:1` live-vs-backtest signal parity (`0` mismatches) + put research scripts in `research/`!"""
 
 
 def _strip_thought_sigs(contents: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1921,7 +1922,7 @@ def call_gemini_stream(
         elif voice_lang == "en-IN":
             lang_rule = "Speak in warm, natural **Indian English** like a friendly female AI assistant."
         else:
-            lang_rule = "Speak in warm, natural **Hindi/Hinglish** using feminine grammar (e.g., 'main sun rahi hoon', 'abhi check karti hoon')."
+            lang_rule = "Speak in warm, polite **Hindi/Hinglish** using feminine grammar and ALWAYS address the user with 'Aap/Aapka' (NEVER tu/tera/tum), e.g., 'main sun rahi hoon', 'abhi check karti hoon'."
         sys_txt += (
             f"\n\n**LIVE VOICE MODE:** {lang_rule} Keep replies natural, expressive, and concise (1 to 3 short spoken sentences). "
             "NO markdown tables, NO URLs, NO symbols like *, #, `. Call live tools (`delta_live_overview`, `web_search`, `browse_web`) whenever needed!"
@@ -1984,25 +1985,24 @@ def call_gemini_stream(
         payload_obj: dict[str, Any] = {
             "model": m,
             "messages": oa_messages,
-            "tools": oa_tools,
-            "tool_choice": tool_choice_override or "auto",
             "stream": True,
             "temperature": 0.25,
             "max_tokens": 16384,
             "provider": {"sort": "throughput"},
         }
-        if not voice_mode:
-            if mode in ("boost", "goal"):
-                payload_obj["reasoning"] = {"effort": "high"}
-            elif mode == "planning":
-                payload_obj["reasoning"] = {"effort": "medium"}
-            elif ":free" in m:
-                # Free models can burn 40-90s on reasoning tokens in fast mode; keep low for snappy tool calls
-                payload_obj["reasoning"] = {"effort": "low"}
-            else:
-                payload_obj["reasoning"] = {"effort": "medium"}
-        else:
+        if tool_choice_override != "none" and oa_tools:
+            payload_obj["tools"] = oa_tools
+            payload_obj["tool_choice"] = tool_choice_override or "auto"
+        if tool_choice_override == "none" or voice_mode:
             payload_obj["reasoning"] = {"effort": "low"}
+        elif mode in ("boost", "goal"):
+            payload_obj["reasoning"] = {"effort": "high"}
+        elif mode == "planning":
+            payload_obj["reasoning"] = {"effort": "medium"}
+        elif ":free" in m:
+            payload_obj["reasoning"] = {"effort": "low"}
+        else:
+            payload_obj["reasoning"] = {"effort": "medium"}
 
         for attempt in range(2):
             if cancel_ev is not None and cancel_ev.is_set():
@@ -2287,8 +2287,18 @@ def run_agent_stream(
     t_start = time.time()
     ctx = {"conv_id": conv_id, "model": model, "emit": emit, "emit_lock": threading.Lock()}
 
-    max_steps = 28 if eff_mode in ("goal", "boost") else 18
-    max_turn_sec = 300.0 if eff_mode in ("goal", "boost") else (50.0 if voice_mode else 180.0)
+    def _steps_fallback(step_list: list[dict[str, Any]], header: str) -> str:
+        snips = []
+        for s in step_list[-4:]:
+            res = s.get("result") or {}
+            txt = str(res.get("stdout") or res.get("summary") or res.get("error") or "").strip()
+            if txt:
+                snips.append(f"- `{s.get('tool')}`: {txt[:320]}")
+        body = ("\n".join(snips)) if snips else ""
+        return f"{header}\n\n{body}".strip() if body else header
+
+    max_steps = 34 if eff_mode in ("goal", "boost") else 22
+    max_turn_sec = 360.0 if eff_mode in ("goal", "boost") else (55.0 if voice_mode else 240.0)
     active_model = model
     active_mode = eff_mode
     empty_nudges = 0
@@ -2307,13 +2317,13 @@ def run_agent_stream(
                 emit("status", {"message": "Wrapping up verified summary..."})
                 contents.append({
                     "role": "user",
-                    "parts": [{"text": f"Time budget ({int(elapsed)}s) nearly reached. Do NOT start any new edits or long scripts. Deliver a complete, honest Hinglish summary of what is verified done and what remains (no tool calls)."}],
+                    "parts": [{"text": f"Time budget ({int(elapsed)}s) nearly reached. Do NOT start any new edits or long scripts. Deliver a complete, polite ('Aap/Aapka') Hinglish summary of what is verified done and what remains (no tool calls)."}],
                 })
                 sum_parts, used_model = call_gemini_stream(
                     active_model, contents, "fast", emit=emit, t_start=t_start, voice_mode=voice_mode, voice_lang=voice_lang, tool_choice_override="none", cancel_ev=cancel_ev
                 )
                 sum_txt = "".join(p["text"] for p in sum_parts if "text" in p and not p.get("thought")).strip()
-                final_text = sum_txt or f"{len(steps)} steps complete ho gaye — upar progress details check kar lo!"
+                final_text = sum_txt or _steps_fallback(steps, f"Aapke kaam ke {len(steps)} steps poore ho gaye — latest verified outputs:")
                 break
 
             emit("status", {"message": "Thinking..." if step_idx == 0 else f"Working (step {step_idx + 1})..."})
@@ -2342,18 +2352,18 @@ def run_agent_stream(
                         emit("status", {"message": "Resuming UltraEdge response..."})
                         contents.append({
                             "role": "user",
-                            "parts": [{"text": "Your last step returned only internal thinking with empty visible output and no tool call. Do NOT stop empty-handed. Immediately call the required tool(s) NOW or provide the complete verified Hinglish reply."}],
+                            "parts": [{"text": "Your last step returned only internal thinking with empty visible output and no tool call. Do NOT stop empty-handed. Immediately call the required tool(s) NOW or provide the complete verified polite ('Aap/Aapka') Hinglish reply."}],
                         })
                         continue
                     done_tools = [s["tool"] for s in steps if s.get("status") == "done"]
                     err_tools = [s["tool"] for s in steps if s.get("status") == "error"]
                     if steps:
-                        final_text = (
-                            f"Kaam ke {len(steps)} steps chale ({len(done_tools)} ok, {len(err_tools)} error), "
-                            "par AI ne final summary emit nahi kiya. Ek baar **continue** likho ya retry karo — main wahin se aage complete karunga."
+                        final_text = _steps_fallback(
+                            steps,
+                            f"Kaam ke {len(steps)} steps chale ({len(done_tools)} ok, {len(err_tools)} error). Aap ek baar **continue** likhiye — main wahin se aage poora karunga:",
                         )
                     else:
-                        final_text = "AI model ne empty response bheja tha — ek baar dobara bhejo, turant jawab milega."
+                        final_text = "AI model ne empty response bheja tha — kripya ek baar dobara bhejiye, turant jawab milega."
                     break
 
                 if (
@@ -2368,7 +2378,7 @@ def run_agent_stream(
                     emit("status", {"message": "Executing next step..."})
                     contents.append({
                         "role": "user",
-                        "parts": [{"text": "Do NOT stop after announcing what you are about to do. Either call the actual tool(s) (`write_file`, `edit_file`, `run_python`, `run_command`) IMMEDIATELY in this turn OR summarize the completed verified work cleanly without promising future unexecuted actions."}],
+                        "parts": [{"text": "Do NOT stop after announcing what you are about to do. Either call the actual tool(s) (`write_file`, `edit_file`, `run_python`, `run_command`) IMMEDIATELY in this turn OR summarize the completed verified work cleanly in polite ('Aap/Aapka') Hinglish without promising future unexecuted actions."}],
                     })
                     continue
 
@@ -2416,13 +2426,13 @@ def run_agent_stream(
                 fn_responses.append({"functionResponse": fresp})
 
             if any(fc.get("name") == "ask_question" for fc in fn_calls):
-                final_text = "".join(text_chunks).strip() or "Upar me se koi option tap karo:"
+                final_text = "".join(text_chunks).strip() or "Upar me se koi option chuniye:"
                 break
             contents.append({"role": "user", "parts": fn_responses})
             if step_idx == max_steps - 2:
                 contents.append({
                     "role": "user",
-                    "parts": [{"text": "You are at the final step limit. Wrap up immediately and give the user a clear, verified Hinglish summary of what was completed and what remains."}],
+                    "parts": [{"text": "You are at the final step limit. Wrap up immediately and give the user a clear, verified polite ('Aap/Aapka') Hinglish summary of what was completed and what remains."}],
                 })
             for vb64, vmime in vision_items[:1]:
                 contents.append({
@@ -2436,21 +2446,21 @@ def run_agent_stream(
                 try:
                     contents.append({
                         "role": "user",
-                        "parts": [{"text": "Step limit reached. Summarize all completed work, verified outputs, and any remaining next step clearly in Hinglish (no tool calls)."}],
+                        "parts": [{"text": "Step limit reached. Summarize all completed work, verified outputs, and any remaining next step clearly in polite ('Aap/Aapka') Hinglish (no tool calls)."}],
                     })
                     sum_parts, used_model = call_gemini_stream(
                         active_model, contents, "fast", emit=emit, t_start=t_start, voice_mode=voice_mode, voice_lang=voice_lang, tool_choice_override="none", cancel_ev=cancel_ev
                     )
                     sum_txt = "".join(p["text"] for p in sum_parts if "text" in p and not p.get("thought")).strip()
-                    final_text = sum_txt or f"{len(steps)} steps complete ho gaye — upar progress details check kar lo!"
+                    final_text = sum_txt or _steps_fallback(steps, f"Aapke kaam ke {len(steps)} steps poore ho gaye — latest verified outputs:")
                 except Exception:
-                    final_text = f"{len(steps)} steps complete ho gaye — upar progress details check kar lo!"
+                    final_text = _steps_fallback(steps, f"Aapke kaam ke {len(steps)} steps poore ho gaye — latest verified outputs:")
     except _CancelledError:
         print(f"[ULTRAEDGE CANCELLED] conv={conv_id}", flush=True)
         return
     except Exception as exc:
         print(f"[ULTRAEDGE FALLBACK] {exc}", flush=True)
-        final_text = f"UltraEdge brain temporary busy tha ({str(exc)[:110]}) — ek baar **dobara send** karo, turant auto-switch hokar chal jayega!"
+        final_text = f"UltraEdge brain temporary busy tha ({str(exc)[:110]}) — kripya ek baar **dobara send** kijiye, turant auto-switch hokar chal jayega!"
 
     thought_txt = "\n\n".join(thought_parts)
     thought_sec = round(time.time() - t_start, 1)
